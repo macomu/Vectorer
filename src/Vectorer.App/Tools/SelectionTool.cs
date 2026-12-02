@@ -12,12 +12,14 @@ public enum SelectionTransformMode { Scale, Rotate }
 public sealed class SelectionTool(MainWindowViewModel workspace) : CanvasToolBase(workspace)
 {
     private readonly ShapeParameterGesture _parameters = new(workspace);
+    private readonly GradientGesture _gradient = new(workspace);
     private SKPoint _pressPoint;
     private enum Gesture { None, Move, Marquee, Scale, Rotate, Skew, MovePivot }
     private Gesture _gesture;
     private SKPoint _start;
     private SKRect _selectionBounds;
     private SKPoint _anchor;
+    private SKPoint _snapOffset;
     private SKPoint _pivot;
     private SKPoint? _pivotBefore;
     private int _skewIndex;
@@ -28,7 +30,7 @@ public sealed class SelectionTool(MainWindowViewModel workspace) : CanvasToolBas
     private List<SceneNode> _selectionBefore = [];
     public SelectionTransformMode TransformMode { get; private set; } = SelectionTransformMode.Scale;
     public SKPoint? CustomPivot { get; private set; }
-    public override bool IsInteracting => _gesture != Gesture.None || _parameters.IsActive;
+    public override bool IsInteracting => _gesture != Gesture.None || _parameters.IsActive || _gradient.IsActive;
 
     public static float HandleOffset(double zoom) => (float)(5 / Math.Max(zoom, 0.01));
 
@@ -85,10 +87,12 @@ public sealed class SelectionTool(MainWindowViewModel workspace) : CanvasToolBas
         Cancel();
         _start = point;
         _pressPoint = point;
+        _snapOffset = default;
         _hasDragged = false;
         _toggleModeOnClick = false;
         _resetPivotOnClick = false;
         _pivotBefore = CustomPivot;
+        if (_gradient.Begin(point)) return;
         if (TransformMode == SelectionTransformMode.Scale && _parameters.Begin(point)) return;
         _selectionBefore = Workspace.SelectedNodes.ToList();
         var bounds = Workspace.GetSelectionBounds();
@@ -103,6 +107,7 @@ public sealed class SelectionTool(MainWindowViewModel workspace) : CanvasToolBas
                 {
                     _selectionBounds = selected;
                     _anchor = handles[(handle + 4) % 8];
+                    _snapOffset = handles[handle] - point;
                     _gesture = Gesture.Scale;
                 }
                 else if (Distance(new SKPoint(selected.MidX, selected.Top - (float)(24 / Workspace.Zoom)), point) <= tolerance)
@@ -178,6 +183,8 @@ public sealed class SelectionTool(MainWindowViewModel workspace) : CanvasToolBas
                     _toggleModeOnClick = true;
                 }
                 _gesture = Gesture.Move;
+                if (Workspace.SnapToGrid && Workspace.GetSelectionBounds() is { } moveBounds)
+                    _snapOffset = GetHandles(moveBounds).MinBy(handle => Distance(handle, point)) - point;
             }
         }
         _transforms.Clear();
@@ -190,6 +197,13 @@ public sealed class SelectionTool(MainWindowViewModel workspace) : CanvasToolBas
 
     public override void Move(SKPoint point, bool shift, bool alt)
     {
+        if (_gradient.IsActive)
+        {
+            if (!_hasDragged && Distance(point, _pressPoint) <= 2 / Workspace.Zoom) return;
+            _hasDragged = true;
+            _gradient.Move(point);
+            return;
+        }
         if (_parameters.IsActive) { if (Distance(point, _pressPoint) > 2 / Workspace.Zoom) _parameters.Move(point); return; }
         if (_gesture == Gesture.None) return;
         if (_gesture is Gesture.Move or Gesture.Scale or Gesture.Rotate or Gesture.Skew or Gesture.MovePivot)
@@ -198,7 +212,8 @@ public sealed class SelectionTool(MainWindowViewModel workspace) : CanvasToolBas
             _hasDragged = true;
             if (_gesture == Gesture.MovePivot && _resetPivotOnClick) return;
         }
-        if (Workspace.SnapToGrid && _gesture is not (Gesture.Rotate or Gesture.Skew)) point = Workspace.SnapPoint(point, true);
+        if (Workspace.SnapToGrid && _gesture is not (Gesture.Rotate or Gesture.Skew))
+            point = Workspace.SnapPoint(point + _snapOffset, true) - _snapOffset;
         switch (_gesture)
         {
             case Gesture.Marquee:
@@ -217,9 +232,8 @@ public sealed class SelectionTool(MainWindowViewModel workspace) : CanvasToolBas
                 SKMatrix delta;
                 if (_gesture == Gesture.Move)
                 {
-                    var origin = Workspace.SnapToGrid ? CanvasGeometry.Snap(_start) : _start;
-                    var dx = point.X - origin.X;
-                    var dy = point.Y - origin.Y;
+                    var dx = point.X - _start.X;
+                    var dy = point.Y - _start.Y;
                     delta = SKMatrix.CreateTranslation(dx, dy);
                     if (_pivotBefore is { } p) CustomPivot = new SKPoint(p.X + dx, p.Y + dy);
                 }
@@ -268,6 +282,7 @@ public sealed class SelectionTool(MainWindowViewModel workspace) : CanvasToolBas
 
     public override void End()
     {
+        if (_gradient.IsActive) { _gradient.End(); return; }
         if (_parameters.IsActive) { _parameters.End(); return; }
         if (_gesture is Gesture.Move or Gesture.Scale or Gesture.Rotate or Gesture.Skew)
         {
@@ -303,6 +318,7 @@ public sealed class SelectionTool(MainWindowViewModel workspace) : CanvasToolBas
 
     public override void Cancel()
     {
+        _gradient.Cancel();
         _parameters.Cancel();
         if (_gesture is Gesture.Move or Gesture.Scale or Gesture.Rotate or Gesture.Skew)
             foreach (var (node, _, before) in _transforms) node.Transform = before;

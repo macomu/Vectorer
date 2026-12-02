@@ -4,6 +4,20 @@ namespace Vectorer.Core;
 
 public static class SceneNodeCloner
 {
+    /// <summary>Captures an editable document for an asynchronous save or export.</summary>
+    public static SvgDocument CloneDocument(SvgDocument source)
+    {
+        var snapshot = new SvgDocument
+        {
+            Title = source.Title, Width = source.Width, Height = source.Height, ViewBox = source.ViewBox,
+            PreserveAspectRatio = source.PreserveAspectRatio, BackgroundColor = source.BackgroundColor, Opacity = source.Opacity
+        };
+        snapshot.ColorPresets.Clear();
+        snapshot.ColorPresets.AddRange(source.ColorPresets);
+        snapshot.Layers.AddRange(source.Layers.Select(layer => (LayerNode)Clone(layer, preserveIds: true)));
+        return snapshot;
+    }
+
     public static SceneNode Clone(SceneNode source, bool preserveIds = false)
     {
         SceneNode result = source switch
@@ -15,6 +29,8 @@ public static class SceneNodeCloner
             PolygonShapeNode p => new PolygonShapeNode { Points = p.Points.ToList(), IsClosed = p.IsClosed, PolygonKind = p.PolygonKind,
                 Center = p.Center, PointCount = p.PointCount, OuterRadius = p.OuterRadius, InnerRadius = p.InnerRadius, StartAngleDegrees = p.StartAngleDegrees },
             PathShapeNode p => new PathShapeNode(p.SvgPathData) { NodeKinds = p.NodeKinds, FillType = p.FillType },
+            EmbeddedImageNode image => new EmbeddedImageNode { Png = image.Png, PixelSize = image.PixelSize,
+                Viewport = image.Viewport, PreserveAspectRatio = image.PreserveAspectRatio },
             TextShapeNode t => new TextShapeNode { Text = t.Text, Position = t.Position, FontFamily = t.FontFamily, FontSize = t.FontSize, IsBold = t.IsBold, IsItalic = t.IsItalic, TextAlign = t.TextAlign, LetterSpacing = t.LetterSpacing },
             _ => throw new NotSupportedException($"Unsupported node: {source.GetType().Name}")
         };

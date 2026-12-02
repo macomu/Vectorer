@@ -23,7 +23,7 @@ public sealed record AppMetadata(
         var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         var cleanVersion = NormalizeDisplayVersion(informational)
             ?? assembly.GetName().Version?.ToString(3)
-            ?? "0.1.0";
+            ?? "0.2.0";
         var description = assembly.GetCustomAttribute<AssemblyDescriptionAttribute>()?.Description;
         var copyright = assembly.GetCustomAttribute<AssemblyCopyrightAttribute>()?.Copyright;
 

@@ -27,7 +27,7 @@ public sealed class AppMetadataTests
         var metadata = AppMetadata.Current;
 
         Assert.Equal("Vectorer", metadata.ProductName);
-        Assert.Equal("0.1.0", metadata.Version);
+        Assert.Equal("0.2.0", metadata.Version);
         Assert.Equal("MIT License", metadata.License);
         Assert.Equal("Copyright (c) 2026 Vectorer Contributors", metadata.Copyright);
         Assert.False(string.IsNullOrWhiteSpace(metadata.RuntimeSummary));
@@ -46,6 +46,6 @@ public sealed class AppMetadataTests
 
         Assert.NotNull(dialogs.ReceivedMetadata);
         Assert.Equal("Vectorer", dialogs.ReceivedMetadata!.ProductName);
-        Assert.Equal("0.1.0", dialogs.ReceivedMetadata.Version);
+        Assert.Equal("0.2.0", dialogs.ReceivedMetadata.Version);
     }
 }

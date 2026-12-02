@@ -1,4 +1,5 @@
 using Vectorer.App.Controls;
+using Vectorer.Svg;
 using Vectorer.App.Localization;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -29,6 +30,7 @@ public sealed record EditorFile(string Name, Func<Task<Stream>> OpenRead, Func<T
 }
 
 public enum UnsavedDecision { Cancel, Discard, Save }
+public enum RecoveryDecision { Later, Discard, Recover }
 public sealed record DocumentSettings(float Width, float Height, SKColor Background, string Title);
 
 public interface IEditorFileDialogs
@@ -36,7 +38,11 @@ public interface IEditorFileDialogs
     Task<EditorFile?> OpenSvgAsync();
     Task<EditorFile?> ResolveSvgAsync(Uri location) => Task.FromResult<EditorFile?>(null);
     Task<EditorFile?> SaveSvgAsync(string suggestedName);
+    Task<EditorFile?> SaveStandardSvgAsync(string suggestedName) => SaveSvgAsync(suggestedName);
+    Task ShowSvgImportWarningsAsync(LocalizedMessage summary, string fallback, IReadOnlyList<SvgImportDiagnostic> diagnostics) =>
+        ShowLocalizedErrorAsync(summary, fallback);
     Task<bool> ConfirmDiscardAsync();
+    Task<RecoveryDecision> ConfirmRecoveryAsync(DateTimeOffset savedAt) => Task.FromResult(RecoveryDecision.Later);
     async Task<UnsavedDecision> ConfirmUnsavedAsync() => await ConfirmDiscardAsync() ? UnsavedDecision.Discard : UnsavedDecision.Cancel;
     Task<DocumentSettings?> EditDocumentAsync(DocumentSettings current, bool isNew) => Task.FromResult<DocumentSettings?>(current);
     Task<bool> ShowRotateLayerDialogAsync(RotateLayerViewModel viewModel) => Task.FromResult(true);
@@ -73,12 +79,18 @@ public sealed class EditorFileDialogs(Window owner, AppLocalization localization
         }
         return files.Count > 0 ? Adapt(files[0]) : null;
     }
-    public async Task<EditorFile?> SaveSvgAsync(string suggestedName)
+    public Task<EditorFile?> SaveSvgAsync(string suggestedName) =>
+        SaveSvgCoreAsync(suggestedName, nameof(Strings.Ui_SaveSvg));
+
+    public Task<EditorFile?> SaveStandardSvgAsync(string suggestedName) =>
+        SaveSvgCoreAsync(suggestedName, nameof(Strings.Menu_File_ExportStandardSvg));
+
+    private async Task<EditorFile?> SaveSvgCoreAsync(string suggestedName, string title)
     {
         IStorageFile? file;
         using (safety?.EnterNativeDialog())
         {
-            file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = localization.Get(nameof(Strings.Ui_SaveSvg)), SuggestedFileName = suggestedName, DefaultExtension = "svg", FileTypeChoices = [SvgType], ShowOverwritePrompt = true });
+            file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = localization.Get(title), SuggestedFileName = suggestedName, DefaultExtension = "svg", FileTypeChoices = [SvgType], ShowOverwritePrompt = true });
         }
         return file is null ? null : Adapt(file);
     }
@@ -96,6 +108,29 @@ public sealed class EditorFileDialogs(Window owner, AppLocalization localization
         save.Click += (_, _) => dialog.Close(UnsavedDecision.Save); discard.Click += (_, _) => dialog.Close(UnsavedDecision.Discard); cancel.Click += (_, _) => dialog.Close(UnsavedDecision.Cancel);
         return await dialog.ShowDialog<UnsavedDecision>(owner);
     }
+    public async Task<RecoveryDecision> ConfirmRecoveryAsync(DateTimeOffset savedAt)
+    {
+        using var text = new LocalizedControlBindings(localization);
+        var dialog = CreateModalDialog(text, nameof(Strings.Ui_RecoverDrawing), 500, 190);
+        using var inputGuard = safety is null ? null : EditorInputLanguageGuard.Attach(dialog, safety);
+        var question = new LocalizedMessage(nameof(Strings.Ui_RecoverDrawingQuestion), savedAt);
+        var body = text.BindMessage(new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+            TextBlock.TextProperty, question);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Right };
+        AddButton(nameof(Strings.Ui_Cancel), RecoveryDecision.Later);
+        AddButton(nameof(Strings.Ui_Discard), RecoveryDecision.Discard);
+        AddButton(nameof(Strings.Ui_RecoverDrawingAction), RecoveryDecision.Recover);
+        dialog.Content = new StackPanel { Margin = new Avalonia.Thickness(20), Spacing = 20, Children = { body, buttons } };
+        return await dialog.ShowDialog<RecoveryDecision>(owner);
+
+        void AddButton(string key, RecoveryDecision decision)
+        {
+            var button = text.Bind(new Button(), Button.ContentProperty, key);
+            button.Click += (_, _) => dialog.Close(decision);
+            buttons.Children.Add(button);
+        }
+    }
+
     public async Task<DocumentSettings?> EditDocumentAsync(DocumentSettings current, bool isNew)
     {
         using var text = new LocalizedControlBindings(localization);
@@ -351,6 +386,47 @@ public sealed class EditorFileDialogs(Window owner, AppLocalization localization
         exportBtn.Click += (_, _) => { if (vm.CanExport) dialog.Close(true); };
         return await dialog.ShowDialog<bool>(owner);
     }
+
+    public async Task ShowSvgImportWarningsAsync(LocalizedMessage summary, string fallback,
+        IReadOnlyList<SvgImportDiagnostic> diagnostics)
+    {
+        using var text = new LocalizedControlBindings(localization);
+        var dialog = CreateModalDialog(text, nameof(Strings.Ui_SvgImportWarnings), 620, 370);
+        using var inputGuard = safety is null ? null : EditorInputLanguageGuard.Attach(dialog, safety);
+        var body = new TextBlock { Text = fallback, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        text.BindMessage(body, TextBlock.TextProperty, summary);
+        var details = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        void UpdateDetails() => details.Text = string.Join(Environment.NewLine, diagnostics.Select(FormatImportDiagnostic));
+        UpdateDetails();
+        void LanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => UpdateDetails();
+        localization.PropertyChanged += LanguageChanged;
+        try
+        {
+            var close = text.Bind(new Button { HorizontalAlignment = HorizontalAlignment.Right },
+                Button.ContentProperty, nameof(Strings.Ui_Close));
+            close.Click += (_, _) => dialog.Close();
+            var content = new DockPanel { Margin = new Avalonia.Thickness(20) };
+            body.Margin = new Avalonia.Thickness(0, 0, 0, 12);
+            close.Margin = new Avalonia.Thickness(0, 12, 0, 0);
+            DockPanel.SetDock(body, Dock.Top);
+            DockPanel.SetDock(close, Dock.Bottom);
+            content.Children.Add(body);
+            content.Children.Add(close);
+            content.Children.Add(new ScrollViewer { Content = details, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto });
+            dialog.Content = content;
+            await dialog.ShowDialog(owner);
+        }
+        finally { localization.PropertyChanged -= LanguageChanged; }
+    }
+
+    private string FormatImportDiagnostic(SvgImportDiagnostic diagnostic) => localization.Format(new LocalizedMessage(
+        diagnostic.Issue switch
+        {
+            SvgImportIssue.UnsupportedAttribute => nameof(Strings.SvgImport_Attribute),
+            SvgImportIssue.UnsupportedStyle => nameof(Strings.SvgImport_Style),
+            SvgImportIssue.ProcessingInstruction => nameof(Strings.SvgImport_Instruction),
+            _ => nameof(Strings.SvgImport_Element)
+        }, diagnostic.Line, diagnostic.Element, diagnostic.Name ?? ""));
 
     public Task ShowErrorAsync(string message) => ShowErrorCoreAsync(message, null);
     public Task ShowLocalizedErrorAsync(LocalizedMessage message, string fallback) => ShowErrorCoreAsync(fallback, message);

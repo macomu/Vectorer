@@ -68,14 +68,17 @@ public sealed class SkiaDocumentRenderer(ShaderEffectRegistry? shaderRegistry = 
         }
     }
 
-    public void RenderNode(SceneNode node, SKCanvas canvas) => RenderNodeCore(node, canvas, null);
+    public void RenderNode(SceneNode node, SKCanvas canvas) => RenderNodeCore(node, canvas, null, insideFilteredLayer: false);
 
-    private void RenderNodeCore(SceneNode node, SKCanvas canvas, ShaderEffectDescriptor? inheritedShader)
+    private void RenderNodeCore(SceneNode node, SKCanvas canvas, ShaderEffectDescriptor? inheritedShader, bool insideFilteredLayer)
     {
         if (!node.IsVisible || node.Opacity <= 0f)
         {
             return;
         }
+
+        if (!insideFilteredLayer && node is ShapeNode shapeToCull && IsOutsideClip(shapeToCull, canvas))
+            return;
 
         var activeShader = node.ShaderEffect ?? inheritedShader;
 
@@ -119,12 +122,14 @@ public sealed class SkiaDocumentRenderer(ShaderEffectRegistry? shaderRegistry = 
             switch (node)
             {
                 case ContainerNode container:
+                    var filtered = insideFilteredLayer || node.Filter is { HasActiveFilter: true };
                     foreach (var child in container.Children)
-                    {
-                        RenderNodeCore(child, canvas, activeShader);
-                    }
+                        RenderNodeCore(child, canvas, activeShader, filtered);
                     break;
 
+                case EmbeddedImageNode image:
+                    RenderImage(image, canvas);
+                    break;
                 case ShapeNode shape:
                     RenderShape(shape, canvas, activeShader);
                     break;
@@ -136,6 +141,44 @@ public sealed class SkiaDocumentRenderer(ShaderEffectRegistry? shaderRegistry = 
             imageFilter?.Dispose();
             layerPaint?.Dispose();
         }
+    }
+
+    private static bool IsOutsideClip(ShapeNode shape, SKCanvas canvas)
+    {
+        if (shape.Transform.Persp0 != 0 || shape.Transform.Persp1 != 0 || shape.Transform.Persp2 != 1
+            || shape.BlendMode != LayerBlendMode.Normal) return false;
+
+        var geometryBounds = shape switch
+        {
+            RectangleShapeNode rectangle => rectangle.Rect,
+            PathShapeNode path when path.FillType is SKPathFillType.Winding or SKPathFillType.EvenOdd => path.GetLocalGeometryBounds(),
+            EmbeddedImageNode image => image.Viewport,
+            _ => (SKRect?)null
+        };
+        if (geometryBounds is not { } bounds) return false;
+
+        if (shape.Style.Stroke is { IsVisible: true } stroke)
+        {
+            var miter = stroke.Join == SKStrokeJoin.Miter ? stroke.MiterLimit : 1;
+            var outset = stroke.Width / 2 * Math.Max(1.415f, miter);
+            bounds.Inflate(outset, outset);
+        }
+        bounds = shape.Transform.IsIdentity ? bounds : shape.Transform.MapRect(bounds);
+        if (shape.Filter is { HasActiveFilter: true } blur)
+        {
+            // The filter acts in the parent's coordinate system and can contribute beyond the path.
+            bounds.Inflate(4 * blur.BlurSigmaX + 1, 4 * blur.BlurSigmaY + 1);
+        }
+        return canvas.QuickReject(bounds);
+    }
+
+    private static void RenderImage(EmbeddedImageNode node, SKCanvas canvas)
+    {
+        using var image = SKImage.FromEncodedData(node.Png.Span);
+        if (image is null) return;
+        canvas.ClipRect(node.Viewport);
+        using var paint = new SKPaint { FilterQuality = SKFilterQuality.Low };
+        canvas.DrawImage(image, node.GetImageBounds(), paint);
     }
 
     private void RenderShape(ShapeNode shape, SKCanvas canvas, ShaderEffectDescriptor? activeShader)
@@ -215,7 +258,7 @@ public sealed class SkiaDocumentRenderer(ShaderEffectRegistry? shaderRegistry = 
     private static SKColor PaintColor(ShapeFill? paint, SKColor fallback) => paint switch
     {
         SolidColorFill solid => solid.Color,
-        LinearGradientFill gradient => SKColors.White.WithAlpha(
+        GradientFill gradient => SKColors.White.WithAlpha(
             (byte)Math.Clamp(MathF.Round(gradient.Opacity * 255f), 0f, 255f)),
         TextureFill => SKColors.White,
         _ => fallback
@@ -223,29 +266,60 @@ public sealed class SkiaDocumentRenderer(ShaderEffectRegistry? shaderRegistry = 
 
     private static SKShader? CreatePaintShader(ShapeFill? paint, SKRect bounds) => paint switch
     {
-        LinearGradientFill gradient => CreateGradientShader(gradient, bounds),
+        GradientFill gradient => CreateGradientShader(gradient, bounds),
         TextureFill texture => CreateTexturePatternShader(texture),
         _ => null
     };
 
-    private static SKShader CreateGradientShader(LinearGradientFill gradient, SKRect bounds)
+    private static SKShader CreateGradientShader(GradientFill gradient, SKRect bounds)
     {
         var stops = gradient.Stops.Where(s => float.IsFinite(s.Offset))
             .OrderBy(s => s.Offset).ToArray();
         if (stops.Length == 0 || gradient.UseObjectBoundingBox && (bounds.Width <= 0 || bounds.Height <= 0))
             return SKShader.CreateColor(SKColors.Transparent);
-        if (stops.Length == 1 || gradient.Start == gradient.End)
+        if (stops.Length == 1 || gradient is LinearGradientFill linear && linear.Start == linear.End
+            || gradient is RadialGradientFill { Radius: <= 0 })
             return SKShader.CreateColor(stops[^1].Color);
         var matrix = GradientGeometry.GetLocalMatrix(gradient, bounds);
         if (!matrix.TryInvert(out _)) return SKShader.CreateColor(SKColors.Transparent);
-        return SKShader.CreateLinearGradient(gradient.Start, gradient.End,
-            stops.Select(s => s.Color).ToArray(), stops.Select(s => Math.Clamp(s.Offset, 0f, 1f)).ToArray(),
-            gradient.SpreadMethod switch
+        var colors = stops.Select(s => s.Color).ToArray();
+        var offsets = stops.Select(s => Math.Clamp(s.Offset, 0f, 1f)).ToArray();
+        var tile = gradient.SpreadMethod switch
+        {
+            GradientSpreadMethod.Repeat => SKShaderTileMode.Repeat,
+            GradientSpreadMethod.Reflect => SKShaderTileMode.Mirror,
+            _ => SKShaderTileMode.Clamp
+        };
+        return gradient switch
+        {
+            LinearGradientFill line => SKShader.CreateLinearGradient(line.Start, line.End, colors, offsets, tile, matrix),
+            RadialGradientFill radial => CreateRadialShader(radial, colors, offsets, tile, matrix),
+            _ => SKShader.CreateColor(SKColors.Transparent)
+        };
+    }
+
+    private static SKShader CreateRadialShader(RadialGradientFill gradient, SKColor[] colors, float[] offsets,
+        SKShaderTileMode tile, SKMatrix matrix)
+    {
+        var focus = gradient.Focus ?? gradient.Center;
+        var focalRadius = Math.Clamp(gradient.FocalRadius, 0, gradient.Radius);
+        if (focus == gradient.Center && focalRadius == 0)
+            return SKShader.CreateRadialGradient(gradient.Center, gradient.Radius, colors, offsets, tile, matrix);
+        if (focalRadius == gradient.Radius && focus == gradient.Center)
+            return SKShader.CreateColor(colors[^1]);
+
+        if (focalRadius == 0)
+        {
+            var offset = focus - gradient.Center;
+            var distance = MathF.Sqrt(offset.X * offset.X + offset.Y * offset.Y);
+            if (distance >= gradient.Radius)
             {
-                GradientSpreadMethod.Repeat => SKShaderTileMode.Repeat,
-                GradientSpreadMethod.Reflect => SKShaderTileMode.Mirror,
-                _ => SKShaderTileMode.Clamp
-            }, matrix);
+                var scale = gradient.Radius * 0.99999f / distance;
+                focus = gradient.Center + new SKPoint(offset.X * scale, offset.Y * scale);
+            }
+        }
+        return SKShader.CreateTwoPointConicalGradient(focus, focalRadius, gradient.Center, gradient.Radius,
+            colors, offsets, tile, matrix) ?? SKShader.CreateColor(colors[^1]);
     }
 
     private static SKShader CreateTexturePatternShader(TextureFill texture)

@@ -7,7 +7,8 @@
 ## Key Features
 
 - **SVG Reading and Writing**:
-  - Reads and writes supported SVG elements, including basic shapes, paths, text, and linear gradients. Editor metadata is preserved in the Vectorer namespace. If Vectorer detects unsupported content, saving requires a separate file to protect the original.
+  - Reads and writes supported SVG elements, including basic shapes, paths, text, and linear and radial gradients. Editor metadata is preserved in the Vectorer namespace. If Vectorer detects unsupported content, import diagnostics identify the affected lines, and Save As protects the original.
+  - Export Standard SVG writes a delivery copy with outlined text and baked effects, including shaders.
   - Includes document presets on creation, document settings editing, recent files history, and unsaved-changes protection.
 - **Interactive Drawing & Editing Tools**:
   - Tools for rectangles (independent/linked corner radii), ellipses, arcs (pie, chord, open), regular polygons, stars, freehand drawing, Bézier pen, and text.
@@ -81,7 +82,7 @@ dotnet run --project src/Vectorer.App
 dotnet run build.cs
 
 # Package a specific RID and/or version
-dotnet run build.cs -- --rid win-x64 --version 0.1.0
+dotnet run build.cs -- --rid win-x64 --version 0.2.0
 dotnet run build.cs -- --rid osx-arm64 --skip-tests
 ```
 
@@ -93,8 +94,8 @@ dotnet run build.cs -- --rid osx-arm64 --skip-tests
 - **Release candidates**: Pushing a version tag runs the NuGet audit and standard tests for each target. Passing archives are attached to a draft GitHub Release with `SHA256SUMS.txt`. Tags containing a hyphen are marked as prereleases.
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 Extract the draft archives on their target platforms. Verify their checksums, startup, editing and Undo, SVG save and reopen, PNG export, and both UI languages. Check `licenses/DEPENDENCIES.txt` and the bundled notices, then set the actual release date in the changelog and publish the tested draft assets.

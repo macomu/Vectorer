@@ -5,7 +5,21 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - Unreleased
+## [0.2.0] - Unreleased
+
+### Added
+
+- **Export Standard SVG** preserves vector shapes and standard gradients, converts text to outlines, and embeds rendered effects such as shaders.
+- **SVG import diagnostics** identify elements, attributes, and styles that could not be reproduced, with source line numbers.
+- **Radial gradients** are available for fills and strokes. Canvas handles edit linear endpoints and radial centers and radii.
+- **Document recovery** keeps periodic copies of unsaved edits and offers to restore them after an unexpected exit.
+- **Snap guides** show the active target. Grid, vertex, and bounds snapping can be toggled individually.
+
+### Changed
+
+- Skip drawing offscreen shapes when possible to reduce rendering work while zooming, panning, and dragging in complex documents.
+
+## [0.1.0]
 
 ### Added
 - Initial public release of the lightweight SVG editor built with **.NET 10 / Avalonia 11.3.0 / SkiaSharp 2.88.9**

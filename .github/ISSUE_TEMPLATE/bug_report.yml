@@ -32,7 +32,7 @@ body:
     id: version
     attributes:
       label: Vectorer バージョン / Version
-      placeholder: "e.g. v0.1.0 / main (commit hash)"
+      placeholder: "e.g. v0.2.0 / main (commit hash)"
     validations:
       required: true
   - type: dropdown

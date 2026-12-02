@@ -52,6 +52,7 @@
         </MenuItem>
         <MenuItem Header="{Binding L10n.Menu_File_Save, Mode=OneWay}" InputGesture="Ctrl+S" Command="{Binding SaveDocumentCommand}" />
         <MenuItem Header="{Binding L10n.Menu_File_SaveAs, Mode=OneWay}" InputGesture="Ctrl+Shift+S" Command="{Binding SaveDocumentAsCommand}" />
+        <MenuItem Header="{Binding L10n.Menu_File_ExportStandardSvg, Mode=OneWay}" Command="{Binding ExportStandardSvgCommand}" />
         <MenuItem Header="{Binding L10n.Menu_File_ExportPng, Mode=OneWay}" InputGesture="Ctrl+Shift+E" Command="{Binding ExportPngCommand}" />
         <Separator /><MenuItem Header="{Binding L10n.Menu_File_DocumentSettings, Mode=OneWay}" InputGesture="Ctrl+Shift+P" Command="{Binding DocumentPropertiesCommand}" />
         <MenuItem Header="{Binding L10n.Menu_File_Exit, Mode=OneWay}" InputGesture="Alt+F4" Command="{Binding ExitApplicationCommand}" />
@@ -73,7 +74,10 @@
         <MenuItem Header="{Binding L10n.Menu_View_Zoom100, Mode=OneWay}" InputGesture="Ctrl+1" Command="{Binding ResetZoomCommand}" />
         <MenuItem Header="{Binding L10n.Menu_View_FitCanvas, Mode=OneWay}" InputGesture="Ctrl+0" Command="{Binding FitCanvasCommand}" />
         <MenuItem Header="{Binding L10n.Menu_View_ToggleGrid, Mode=OneWay}" Command="{Binding ToggleGridCommand}" />
-        <MenuItem Header="{Binding L10n.Menu_View_ToggleSnap, Mode=OneWay}" Command="{Binding ToggleSnapCommand}" />
+        <MenuItem Header="{Binding L10n.Menu_View_ToggleSnap, Mode=OneWay}" ToggleType="CheckBox" IsChecked="{Binding SnapToGrid, Mode=TwoWay}" />
+        <MenuItem Header="{Binding L10n.Menu_View_SnapGrid, Mode=OneWay}" ToggleType="CheckBox" IsChecked="{Binding SnapGrid, Mode=TwoWay}" />
+        <MenuItem Header="{Binding L10n.Menu_View_SnapVertices, Mode=OneWay}" ToggleType="CheckBox" IsChecked="{Binding SnapVertices, Mode=TwoWay}" />
+        <MenuItem Header="{Binding L10n.Menu_View_SnapBounds, Mode=OneWay}" ToggleType="CheckBox" IsChecked="{Binding SnapBounds, Mode=TwoWay}" />
         <Separator />
         <MenuItem Header="{Binding L10n.Menu_View_Language, Mode=OneWay}">
           <MenuItem Header="{Binding L10n.Menu_View_Language_System, Mode=OneWay}"

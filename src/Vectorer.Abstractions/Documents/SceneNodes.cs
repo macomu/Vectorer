@@ -22,17 +22,21 @@ public sealed class SvgDocument
         "#22C55E", "#14B8A6", "#0EA5E9", "#3B82F6", "#8B5CF6", "#EC4899"
     }.Select(value => new ColorPreset(SKColor.Parse(value))).ToList();
 
-    public SKMatrix GetViewportTransform()
+    public SKMatrix GetViewportTransform() => GetViewportTransform(Width, Height, ViewBox, PreserveAspectRatio);
+
+    internal static SKMatrix GetViewportTransform(float width, float height, SKRect viewBox, string aspectRatio)
     {
-        if (ViewBox.Width <= 0 || ViewBox.Height <= 0) return SKMatrix.CreateIdentity();
-        var sx = Width / ViewBox.Width; var sy = Height / ViewBox.Height;
-        if (PreserveAspectRatio.Trim() == "none")
-            return SKMatrix.Concat(SKMatrix.CreateScale(sx, sy), SKMatrix.CreateTranslation(-ViewBox.Left, -ViewBox.Top));
-        var scale = PreserveAspectRatio.Contains("slice", StringComparison.Ordinal) ? Math.Max(sx, sy) : Math.Min(sx, sy);
-        var x = Width - ViewBox.Width * scale; var y = Height - ViewBox.Height * scale;
-        x *= PreserveAspectRatio.Contains("xMin", StringComparison.Ordinal) ? 0 : PreserveAspectRatio.Contains("xMax", StringComparison.Ordinal) ? 1 : 0.5f;
-        y *= PreserveAspectRatio.Contains("YMin", StringComparison.Ordinal) ? 0 : PreserveAspectRatio.Contains("YMax", StringComparison.Ordinal) ? 1 : 0.5f;
-        return SKMatrix.Concat(SKMatrix.CreateTranslation(x, y), SKMatrix.Concat(SKMatrix.CreateScale(scale, scale), SKMatrix.CreateTranslation(-ViewBox.Left, -ViewBox.Top)));
+        if (viewBox.Width <= 0 || viewBox.Height <= 0) return SKMatrix.CreateIdentity();
+        var sx = width / viewBox.Width;
+        var sy = height / viewBox.Height;
+        var origin = SKMatrix.CreateTranslation(-viewBox.Left, -viewBox.Top);
+        if (aspectRatio.Trim() == "none") return SKMatrix.Concat(SKMatrix.CreateScale(sx, sy), origin);
+        var scale = aspectRatio.Contains("slice", StringComparison.Ordinal) ? Math.Max(sx, sy) : Math.Min(sx, sy);
+        var x = width - viewBox.Width * scale;
+        var y = height - viewBox.Height * scale;
+        x *= aspectRatio.Contains("xMin", StringComparison.Ordinal) ? 0 : aspectRatio.Contains("xMax", StringComparison.Ordinal) ? 1 : 0.5f;
+        y *= aspectRatio.Contains("YMin", StringComparison.Ordinal) ? 0 : aspectRatio.Contains("YMax", StringComparison.Ordinal) ? 1 : 0.5f;
+        return SKMatrix.Concat(SKMatrix.CreateTranslation(x, y), SKMatrix.Concat(SKMatrix.CreateScale(scale, scale), origin));
     }
 
     public static SvgDocument CreateDefault(float width = 800f, float height = 600f)
@@ -384,6 +388,9 @@ public sealed class ArcShapeNode : ShapeNode
 /// </summary>
 public sealed class PathShapeNode : ShapeNode
 {
+    private sealed record GeometryBounds(string Data, SKRect Bounds);
+    private GeometryBounds? _geometryBounds;
+
     public string SvgPathData { get; set; } = string.Empty;
     public string NodeKinds { get; set; } = string.Empty;
     public SKPathFillType FillType { get; set; } = SKPathFillType.Winding;
@@ -399,15 +406,22 @@ public sealed class PathShapeNode : ShapeNode
         SvgPathData = svgPathData;
     }
 
+    /// <summary>Conservative control-point bounds in local coordinates, cached in managed memory.</summary>
+    public SKRect GetLocalGeometryBounds()
+    {
+        var data = SvgPathData;
+        if (_geometryBounds is { } cached && cached.Data == data) return cached.Bounds;
+        using var path = BuildLocalPath();
+        return path.Bounds;
+    }
+
     public override SKPath BuildLocalPath()
     {
-        if (string.IsNullOrWhiteSpace(SvgPathData))
-        {
-            return new SKPath();
-        }
-
-        var path = SKPath.ParseSvgPathData(SvgPathData) ?? new SKPath();
+        var data = SvgPathData;
+        var path = string.IsNullOrWhiteSpace(data) ? new SKPath() : SKPath.ParseSvgPathData(data) ?? new SKPath();
         path.FillType = FillType;
+        if (_geometryBounds?.Data != data)
+            _geometryBounds = new GeometryBounds(data, path.Bounds);
         return path;
     }
 }

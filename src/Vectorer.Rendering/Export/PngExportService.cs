@@ -313,9 +313,18 @@ public sealed class PngExportService(IDocumentRenderer renderer) : IPngExportSer
         }
 
         var activeShader = node.ShaderEffect ?? inheritedShader;
-        var (scaleX, scaleY) = GetMatrixScale(world);
-        var totalBlurX = inheritedBlurX + (node.Filter is { HasActiveFilter: true } f ? f.BlurSigmaX * scaleX : 0f);
-        var totalBlurY = inheritedBlurY + (node.Filter is { HasActiveFilter: true } f2 ? f2.BlurSigmaY * scaleY : 0f);
+        var totalBlurX = inheritedBlurX;
+        var totalBlurY = inheritedBlurY;
+        if (node.Filter is { HasActiveFilter: true } blur)
+        {
+            // SaveLayer installs the filter before applying the node's own transform.
+            var x = blur.BlurSigmaX * parentWorld.ScaleX;
+            var y = blur.BlurSigmaY * parentWorld.SkewX;
+            totalBlurX += MathF.Sqrt(x * x + y * y);
+            x = blur.BlurSigmaX * parentWorld.SkewY;
+            y = blur.BlurSigmaY * parentWorld.ScaleY;
+            totalBlurY += MathF.Sqrt(x * x + y * y);
+        }
 
         var selectedHere = isSelectionActive || selectedSet.Contains(node);
         if (selectedSet.Contains(node))
