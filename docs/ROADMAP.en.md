@@ -51,4 +51,13 @@ Overview of implemented phases and feature milestones in Vectorer.
 - [x] Linear gradients for fill and stroke, arbitrary color stops, add/move/edit/remove, endpoints and overall opacity
 - [x] Document palettes with independent scrolling, add/reorder/remove and SVG extension metadata persistence
 - [x] Live preview and one undo operation per drag; regression coverage for SVG round trips, rendering, PNG export, mixed selection and document palettes
-- [ ] Radial gradients and on-canvas gradient endpoint handles
+- [x] Radial gradients for fill and stroke, with SVG round trips
+- [x] Canvas handles for linear endpoints and radial centers and radii
+
+## SVG Interoperability and Editing
+
+- [x] Line-numbered SVG import diagnostics and original-file protection
+- [x] Standard SVG export with vector shapes, outlined text, and baked effects
+- [x] Recovery copies for unsaved documents and a recovery prompt after an unexpected exit
+- [x] Canvas snap guides and independent grid, vertex, and bounds switches
+- [x] Zoom, pan, and drag measurements with paths, text, and blur

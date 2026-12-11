@@ -98,32 +98,93 @@ public sealed partial class MainWindowViewModel
             else if (hit is null && IsInGroup) ExitGroup();
         }
     }
-    private List<SKPoint>? _snapCandidates;
+    private sealed class SnapCandidates
+    {
+        public List<SKPoint> Vertices { get; } = [];
+        public List<SnapEdge> Edges { get; } = [];
+        public List<SKPoint> Centers { get; } = [];
+    }
+
+    private SnapCandidates? _snapCandidates;
     private bool _snapExcludedSelection;
+    internal (SKPoint Position, SnapEdge? Edge)? SnapGuide { get; private set; }
+
     public SKPoint SnapPoint(SKPoint point, bool excludeSelection = false)
     {
+        SnapGuide = null;
         if (!SnapToGrid) return point;
-        if (_snapCandidates is null || _snapExcludedSelection != excludeSelection)
+        if ((SnapVertices || SnapBounds) && (_snapCandidates is null || _snapExcludedSelection != excludeSelection))
         {
             _snapExcludedSelection = excludeSelection;
-            _snapCandidates = [];
-            foreach (var (node, parent) in GetEditableNodes().Where(e => !excludeSelection || !SelectedNodes.Contains(e.Node)))
+            _snapCandidates = BuildSnapCandidates(excludeSelection);
+        }
+        var tolerance = (float)(8 / Zoom);
+        var vertex = SnapVertices && _snapCandidates is { } candidates
+            ? SnapGeometry.Nearest(point, candidates.Vertices, tolerance) : null;
+        var edge = SnapBounds && vertex is null && _snapCandidates is { } bounds
+            ? SnapGeometry.NearestEdge(point, bounds.Edges, tolerance) : null;
+        var center = SnapBounds && vertex is null && _snapCandidates is { } centerCandidates
+            ? SnapGeometry.Nearest(point, centerCandidates.Centers, tolerance) : null;
+        if (center is { } c && edge is { } e && Distance(e.Point, point) <= Distance(c, point)) center = null;
+        var grid = SnapGrid ? CanvasGeometry.Snap(point) : (SKPoint?)null;
+        var target = vertex ?? center ?? edge?.Point;
+        if (target is { } position && (grid is null || Distance(position, point) <= Distance(grid.Value, point)))
+        {
+            SnapGuide = (position, vertex is null && center is null ? edge?.Edge : null);
+            return position;
+        }
+        if (grid is { } gridPosition)
+        {
+            SnapGuide = (gridPosition, null);
+            return gridPosition;
+        }
+        return point;
+    }
+
+    private SnapCandidates BuildSnapCandidates(bool excludeSelection)
+    {
+        var result = new SnapCandidates();
+        var selected = excludeSelection ? SelectedNodes.ToHashSet() : [];
+        foreach (var (node, parent) in GetEditableNodes())
+        {
+            if (selected.Contains(node)) continue;
+            using var path = CanvasGeometry.BuildWorldPath(node, parent);
+            if (path.IsEmpty) continue;
+            var bounds = path.TightBounds;
+            var topLeft = new SKPoint(bounds.Left, bounds.Top);
+            var topRight = new SKPoint(bounds.Right, bounds.Top);
+            var bottomLeft = new SKPoint(bounds.Left, bounds.Bottom);
+            var bottomRight = new SKPoint(bounds.Right, bounds.Bottom);
+            result.Edges.Add(new(topLeft, topRight));
+            result.Edges.Add(new(bottomLeft, bottomRight));
+            result.Edges.Add(new(topLeft, bottomLeft));
+            result.Edges.Add(new(topRight, bottomRight));
+            result.Centers.Add(new(bounds.MidX, bounds.MidY));
+            var world = SKMatrix.Concat(parent, node.Transform);
+            switch (node)
             {
-                using var path = CanvasGeometry.BuildWorldPath(node, parent);
-                var bounds = path.TightBounds;
-                _snapCandidates.AddRange(GetHandles(bounds)); _snapCandidates.Add(new(bounds.MidX, bounds.MidY));
-                if (node is PolygonShapeNode polygon)
-                { var world = SKMatrix.Concat(parent, polygon.Transform); _snapCandidates.AddRange(polygon.Points.Select(world.MapPoint)); }
-                else if (node is PathShapeNode shape)
-                {
-                    var model = EditablePath.Parse(shape.SvgPathData); var world = SKMatrix.Concat(parent, shape.Transform);
-                    _snapCandidates.AddRange(model.Contours.SelectMany(c => c.Anchors).Select(a => world.MapPoint(a.Position)));
-                }
+                case RectangleShapeNode rectangle:
+                    result.Vertices.AddRange(new[] { new SKPoint(rectangle.Rect.Left, rectangle.Rect.Top),
+                        new SKPoint(rectangle.Rect.Right, rectangle.Rect.Top), new SKPoint(rectangle.Rect.Right, rectangle.Rect.Bottom),
+                        new SKPoint(rectangle.Rect.Left, rectangle.Rect.Bottom) }.Select(world.MapPoint));
+                    break;
+                case PolygonShapeNode polygon:
+                    result.Vertices.AddRange(polygon.Points.Select(world.MapPoint));
+                    break;
+                case PathShapeNode shape:
+                    var model = EditablePath.Parse(shape.SvgPathData);
+                    result.Vertices.AddRange(model.Contours.SelectMany(c => c.Anchors).Select(a => world.MapPoint(a.Position)));
+                    break;
             }
         }
-        var nearest = SnapGeometry.Nearest(point, _snapCandidates, (float)(8 / Zoom));
-        var grid = CanvasGeometry.Snap(point);
-        return nearest is { } target && Distance(target, point) <= Distance(grid, point) ? target : grid;
+        return result;
+    }
+
+    private void ClearSnapGuide()
+    {
+        if (SnapGuide is null) return;
+        SnapGuide = null;
+        RenderVersion++;
     }
     [RelayCommand] private void GroupSelection()
     {

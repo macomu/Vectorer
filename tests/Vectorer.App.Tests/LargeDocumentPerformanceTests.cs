@@ -40,4 +40,71 @@ public sealed class LargeDocumentPerformanceTests
         Console.WriteLine($"[PERF] shapes={count}; svgBytes={System.Text.Encoding.UTF8.GetByteCount(xml)}; serializeMs={serializeMs:F2}; parseMs={parseMs:F2}; renderMs={renderMs:F2}; snapBuildMs={buildSnapMs:F2}; previewSnapMs={previewSnapMs:F2}");
         Assert.Equal(new SKPoint(50, 50), vm.SnapPoint(new(51, 51)));
     }
+
+    [Fact]
+    public void MixedDocument_MeasuresZoomPanAndDragThroughRasterization()
+    {
+        var document = SvgDocument.CreateDefault(2400, 1500);
+        var layer = document.Layers[0];
+        var pathData = "M 0 12 C 6 -10 21 35 33 10 S 58 -5 63 22 Q 22 44 0 12 Z";
+        for (var i = 0; i < 5000; i++)
+        {
+            ShapeNode node = (i % 25) switch
+            {
+                0 => new TextShapeNode { Text = "Vectorer", Position = new SKPoint(0, 14), FontSize = 14 },
+                1 or 2 => new PathShapeNode(pathData) { Filter = new FilterSettings(2, 3) },
+                _ => new PathShapeNode(pathData)
+            };
+            node.Transform = SKMatrix.CreateTranslation(i % 100 * 24, i / 100 * 30);
+            node.Style.Stroke = null;
+            layer.Children.Add(node);
+        }
+
+        var vm = new MainWindowViewModel { CurrentDocument = document, ActiveLayer = layer };
+        var selected = new RectangleShapeNode { Rect = SKRect.Create(38, 42, 35, 30) };
+        selected.Style.Fill = new SolidColorFill(SKColors.Red);
+        layer.Children.Add(selected);
+        vm.SelectNodes([selected]);
+        vm.SnapToGrid = true;
+        using var bitmap = new SKBitmap(720, 480);
+        using var canvas = new SKCanvas(bitmap);
+        var renderer = vm.DocumentRenderer;
+        Render(2, 0);
+        var zoom = Measure(i => Render(1.5f + i * 0.1f, 0));
+        var pan = Measure(i => Render(2, -i * 15));
+        vm.BeginInteraction(new SKPoint(48, 57), false);
+        var drag = Measure(i =>
+        {
+            vm.UpdateInteraction(new SKPoint(79 + i * 4, 80 + i * 2), false, false);
+            Render(2, 0);
+        });
+        vm.EndInteraction();
+        Console.WriteLine($"[PERF] mixed shapes={layer.Children.Count} zoom p50/p95={zoom} ms; pan p50/p95={pan} ms; drag p50/p95={drag} ms");
+        Assert.False(selected.Transform.IsIdentity);
+        Assert.Contains(bitmap.Pixels, color => color.Red == 255 && color.Green == 0);
+
+        void Render(float scale, float offset)
+        {
+            canvas.Clear(SKColors.Transparent);
+            canvas.Save();
+            canvas.Translate(offset, 0);
+            canvas.Scale(scale);
+            renderer.RenderDocument(document, canvas);
+            canvas.Restore();
+        }
+
+        static string Measure(Action<int> operation)
+        {
+            const int samples = 12;
+            var times = new double[samples];
+            for (var i = 0; i < samples; i++)
+            {
+                var start = Stopwatch.GetTimestamp();
+                operation(i);
+                times[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            }
+            Array.Sort(times);
+            return $"{times[(samples - 1) / 2]:F2}/{times[(int)Math.Ceiling(samples * 0.95) - 1]:F2}";
+        }
+    }
 }

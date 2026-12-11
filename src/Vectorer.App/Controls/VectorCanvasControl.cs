@@ -31,6 +31,7 @@ public sealed class VectorCanvasControl : Decorator
     private TextBox? _textEditor;
     private SKPoint _textPosition;
     private float _textSize;
+    private readonly CanvasFrameTimings? _frameTimings = CanvasFrameTimings.Create();
     private readonly object _panGuardToken = new();
     private readonly object _inlineTextGuardToken = new();
 
@@ -219,6 +220,18 @@ public sealed class VectorCanvasControl : Decorator
                 foreach (var parameter in ShapeParameterGesture.GetHandles(vm))
                 { canvas.DrawCircle(parameter.Position, 4 * unit, parameterPaint); canvas.DrawCircle(parameter.Position, 4 * unit, outline); }
             }
+            var gradientHandles = GradientGesture.GetHandles(vm);
+            if (gradientHandles.Length == 2)
+            {
+                using var gradientLine = new SKPaint { Color = new SKColor(192, 132, 252), StrokeWidth = 2 * unit, IsAntialias = true };
+                canvas.DrawLine(gradientHandles[0], gradientHandles[1], gradientLine);
+                using var edge = new SKPaint { Color = gradientLine.Color, Style = SKPaintStyle.Stroke, StrokeWidth = 2 * unit, IsAntialias = true };
+                foreach (var position in gradientHandles)
+                {
+                    canvas.DrawCircle(position, 5 * unit, handle);
+                    canvas.DrawCircle(position, 5 * unit, edge);
+                }
+            }
             if (vm.CanvasTool is NodeEditTool nodes)
             {
                 nodes.Synchronize();
@@ -245,6 +258,15 @@ public sealed class VectorCanvasControl : Decorator
                     canvas.DrawCircle(anchor.Position, 3 * unit, handle);
                     if (anchor.Outgoing is { } direction) { canvas.DrawLine(anchor.Position, direction, outline); canvas.DrawCircle(direction, 3 * unit, handle); }
                 }
+            if (vm.IsInteracting && vm.SnapGuide is { } snap)
+            {
+                using var guide = new SKPaint { Color = new SKColor(52, 211, 153), StrokeWidth = 1.5f * unit, IsAntialias = true, Style = SKPaintStyle.Stroke };
+                if (snap.Edge is { } edge) canvas.DrawLine(edge.Start, edge.End, guide);
+                var position = snap.Position;
+                canvas.DrawLine(position.X - 9 * unit, position.Y, position.X + 9 * unit, position.Y, guide);
+                canvas.DrawLine(position.X, position.Y - 9 * unit, position.X, position.Y + 9 * unit, guide);
+                canvas.DrawCircle(position, 5 * unit, guide);
+            }
             if (vm.Marquee is { } marquee)
             {
                 using var fill = new SKPaint { Color = new SKColor(59, 130, 246, 35) };
@@ -253,6 +275,7 @@ public sealed class VectorCanvasControl : Decorator
             }
         }
         context.DrawImage(bitmap, new Rect(0, 0, width, height), new Rect(Bounds.Size));
+        _frameTimings?.FrameSubmitted();
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -279,8 +302,19 @@ public sealed class VectorCanvasControl : Decorator
         base.OnPointerMoved(e);
         if (Workspace is not { } vm) return;
         var point = e.GetPosition(this);
-        if (_panning) { _offset = _offsetBeforePan + (point - _panStart); InvalidateVisual(); }
-        else if (_pointer is not null) vm.UpdateInteraction(ToDocument(point), e.KeyModifiers.HasFlag(KeyModifiers.Shift), e.KeyModifiers.HasFlag(KeyModifiers.Alt));
+        if (_panning)
+        {
+            _frameTimings?.Input(CanvasFrameTimings.Action.Pan);
+            _offset = _offsetBeforePan + (point - _panStart);
+            InvalidateVisual();
+        }
+        else if (_pointer is not null)
+        {
+            var version = vm.RenderVersion;
+            var started = _frameTimings is not null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            vm.UpdateInteraction(ToDocument(point), e.KeyModifiers.HasFlag(KeyModifiers.Shift), e.KeyModifiers.HasFlag(KeyModifiers.Alt));
+            if (version != vm.RenderVersion) _frameTimings?.Input(CanvasFrameTimings.Action.Drag, started);
+        }
         else { var cursor = ToDocument(point); vm.CursorPosition = $"{cursor.X:0.0}, {cursor.Y:0.0}"; }
     }
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -310,12 +344,17 @@ public sealed class VectorCanvasControl : Decorator
         if (Workspace is not { IsInteracting: false } vm || _panning) return;
         if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
+            _frameTimings?.Input(CanvasFrameTimings.Action.Zoom);
             var point = e.GetPosition(this);
             var docPoint = ToDocument(point);
             vm.Zoom = Math.Clamp(vm.Zoom * Math.Pow(1.2, e.Delta.Y), 0.1, 32);
             _offset = new Point(point.X - docPoint.X * vm.Zoom, point.Y - docPoint.Y * vm.Zoom);
         }
-        else _offset += new Vector(e.Delta.X * 40, e.Delta.Y * 40);
+        else
+        {
+            _frameTimings?.Input(CanvasFrameTimings.Action.Pan);
+            _offset += new Vector(e.Delta.X * 40, e.Delta.Y * 40);
+        }
         InvalidateVisual();
         e.Handled = true;
     }

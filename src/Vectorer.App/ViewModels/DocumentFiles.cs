@@ -4,6 +4,9 @@ using Vectorer.Abstractions.Commands;
 using Vectorer.Abstractions.Documents;
 using Vectorer.App.Localization;
 using Vectorer.App.Services;
+using Vectorer.Core;
+using Vectorer.Rendering.Export;
+using Vectorer.Svg;
 
 namespace Vectorer.App.ViewModels;
 
@@ -17,7 +20,11 @@ public sealed partial class MainWindowViewModel
     private bool _untrackedChanges;
     public bool HasUnsavedChanges => _untrackedChanges || _paintGesture is { HasChanges: true } || _undoRedoService.UndoStack.LastOrDefault() != _savedCommand;
     public string WindowTitle => $"{CurrentDocument.Title}{(HasUnsavedChanges ? " *" : "")} — Vectorer";
-    private void NotifyDocumentState() => OnPropertyChanged(nameof(WindowTitle));
+    private void NotifyDocumentState()
+    {
+        _documentRevision++;
+        OnPropertyChanged(nameof(WindowTitle));
+    }
     public async Task<bool> CanCloseAsync()
     {
         FinishPaintEdit();
@@ -36,6 +43,7 @@ public sealed partial class MainWindowViewModel
         if (settings is null) return;
         var document = Naming.CreateDefaultDocument(settings.Width, settings.Height); document.Title = settings.Title; document.BackgroundColor = settings.Background;
         ReplaceDocument(document, null);
+        await ClearDocumentRecoveryAsync();
     }
     [RelayCommand] private async Task OpenDocumentAsync()
     {
@@ -55,19 +63,17 @@ public sealed partial class MainWindowViewModel
     private async Task OpenFileCoreAsync(EditorFile file)
     {
         await using var stream = await file.OpenRead();
-        var (document, requiresSaveAs) = await Task.Run(() =>
-        {
-            var imported = _svgSerializer.LoadFromStream(stream, out var protectSource);
-            return (imported, protectSource);
-        });
-        ReplaceDocument(document, requiresSaveAs ? null : file);
+        var imported = await Task.Run(() => _svgSerializer.Import(stream));
+        var requiresSaveAs = imported.Diagnostics.Count > 0;
+        ReplaceDocument(imported.Document, requiresSaveAs ? null : file);
+        await ClearDocumentRecoveryAsync();
         await RememberFileAsync(file);
         if (requiresSaveAs)
         {
             _protectedSvgSource = file;
             SetStatus(nameof(Strings.Status_SvgImported), file.Name);
             if (FileDialogs is { } dialogs)
-                await dialogs.ShowLocalizedErrorAsync(_status, StatusMessage);
+                await dialogs.ShowSvgImportWarningsAsync(_status, StatusMessage, imported.Diagnostics);
         }
         else
         {
@@ -98,7 +104,9 @@ public sealed partial class MainWindowViewModel
             var bytes = await Task.Run(() => System.Text.Encoding.UTF8.GetBytes(_svgSerializer.SerializeToString(CurrentDocument)));
             await file.SaveAsync(bytes);
             _currentFile = file; _savedCommand = _undoRedoService.UndoStack.LastOrDefault(); _untrackedChanges = false;
-            NotifyDocumentState(); SetStatus(nameof(Strings.Status_FileSaved), file.Name);
+            NotifyDocumentState();
+            await ClearDocumentRecoveryAsync();
+            SetStatus(nameof(Strings.Status_FileSaved), file.Name);
             await RememberFileAsync(file);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException)
@@ -141,6 +149,44 @@ public sealed partial class MainWindowViewModel
     }
     public event Action? CloseRequested;
     [RelayCommand] private void ExitApplication() => CloseRequested?.Invoke();
+
+    [RelayCommand]
+    private async Task ExportStandardSvgAsync()
+    {
+        if (IsBusy || IsInteracting || FileDialogs is not { } dialogs) return;
+        FinishPaintEdit();
+        FinishTextEditing();
+        IsBusy = true;
+        try
+        {
+            var invalid = Path.GetInvalidFileNameChars();
+            var title = string.Concat(CurrentDocument.Title.Select(c => invalid.Contains(c) ? '_' : c)).Trim();
+            var file = await dialogs.SaveStandardSvgAsync($"{(title.Length > 0 ? title : "drawing")}-standard.svg");
+            if (file is null) return;
+            var source = new[] { _currentFile, _protectedSvgSource }
+                .FirstOrDefault(original => original is not null && IsSameSaveTarget(original, file));
+            if (source is not null)
+            {
+                SetStatus(nameof(Strings.Status_ExportSourceProtected), source.Name);
+                await dialogs.ShowLocalizedErrorAsync(_status, StatusMessage);
+                return;
+            }
+            var exporter = new StandardSvgExporter(_svgSerializer, (PngExportService)_pngExportService);
+            var document = SceneNodeCloner.CloneDocument(CurrentDocument);
+            var output = await Task.Run(() => exporter.Export(document));
+            await file.SaveAsync(System.Text.Encoding.UTF8.GetBytes(output.Svg));
+            if (output.RasterImageCount > 0)
+                SetStatus(nameof(Strings.Status_StandardSvgBaked), file.Name, output.RasterImageCount);
+            else
+                SetStatus(nameof(Strings.Status_StandardSvgSaved), file.Name);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException or OutOfMemoryException)
+        {
+            SetStatus(nameof(Strings.Status_StandardSvgFailed), ex.Message);
+            await dialogs.ShowLocalizedErrorAsync(_status, StatusMessage);
+        }
+        finally { IsBusy = false; }
+    }
 
     public PngExportViewModel CreatePngExportViewModel() =>
         new(CurrentDocument, SelectedNodes, (Vectorer.Rendering.Export.PngExportService)_pngExportService, L10n);

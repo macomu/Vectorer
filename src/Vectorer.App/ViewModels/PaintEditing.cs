@@ -1,6 +1,7 @@
 using Vectorer.Abstractions.Documents;
 using Vectorer.Abstractions.Styling;
 using Vectorer.Core.Commands;
+using Vectorer.Core.Geometry;
 
 namespace Vectorer.App.ViewModels;
 
@@ -20,6 +21,38 @@ public sealed partial class MainWindowViewModel
     }
 
     private PaintEditSession? _paintGesture;
+    internal bool? GradientCanvasStroke { get; private set; }
+
+    internal void SetGradientCanvasTarget(bool stroke, bool enabled)
+    {
+        if (IsInteracting || IsBusy) return;
+        if (enabled)
+        {
+            if (SelectedNodes.Count != 1 || GradientCanvasStroke == stroke) return;
+            ChooseTool(DrawingTool.Select);
+            GradientCanvasStroke = stroke;
+        }
+        else
+        {
+            if (GradientCanvasStroke != stroke) return;
+            GradientCanvasStroke = null;
+        }
+        NotifyGradientCanvasTarget();
+        RequestRedraw(false);
+    }
+
+    private void ClearGradientCanvasTarget()
+    {
+        if (GradientCanvasStroke is null) return;
+        GradientCanvasStroke = null;
+        NotifyGradientCanvasTarget();
+    }
+
+    private void NotifyGradientCanvasTarget()
+    {
+        FillPaintEditor.NotifyCanvasTarget();
+        StrokePaintEditor.NotifyCanvasTarget();
+    }
 
     internal void SyncPaintEditors()
     {

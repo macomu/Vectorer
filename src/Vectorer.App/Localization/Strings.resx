@@ -662,4 +662,26 @@
   <data name="Paint_RemovePreset" xml:space="preserve"><value>Remove preset</value></data>
   <data name="Paint_AddPreset" xml:space="preserve"><value>Add current color to presets</value></data>
   <data name="Paint_UserCoordinates" xml:space="preserve"><value>Document coordinates (SVG units)</value></data>
+  <data name="Paint_RadialGradient" xml:space="preserve"><value>Radial gradient</value></data>
+  <data name="Paint_Center" xml:space="preserve"><value>Center</value></data>
+  <data name="Paint_Radius" xml:space="preserve"><value>Radius</value></data>
+  <data name="Paint_EditOnCanvas" xml:space="preserve"><value>Edit on canvas</value></data>
+  <data name="Ui_SvgImportWarnings" xml:space="preserve"><value>SVG import differences</value></data>
+  <data name="SvgImport_Element" xml:space="preserve"><value>Line {0} · {1} · Element is not supported.</value></data>
+  <data name="SvgImport_Attribute" xml:space="preserve"><value>Line {0} · {1} · Attribute {2} could not be reproduced.</value></data>
+  <data name="SvgImport_Style" xml:space="preserve"><value>Line {0} · {1} · Style {2} could not be reproduced.</value></data>
+  <data name="SvgImport_Instruction" xml:space="preserve"><value>Line {0} · {1} · XML processing instruction was skipped.</value></data>
+  <data name="Menu_File_ExportStandardSvg" xml:space="preserve"><value>Export Standard SVG…</value></data>
+  <data name="Status_StandardSvgSaved" xml:space="preserve"><value>Exported standard SVG to {0}. Text is outlined.</value></data>
+  <data name="Status_StandardSvgBaked" xml:space="preserve"><value>Exported standard SVG to {0}. Embedded renderings: {1}. Text is outlined.</value></data>
+  <data name="Status_StandardSvgFailed" xml:space="preserve"><value>Could not export standard SVG. {0}</value></data>
+  <data name="Status_ExportSourceProtected" xml:space="preserve"><value>Choose a different file to protect the editable source {0}.</value></data>
+  <data name="Menu_View_SnapGrid" xml:space="preserve"><value>Snap to Grid</value></data>
+  <data name="Menu_View_SnapVertices" xml:space="preserve"><value>Snap to Vertices</value></data>
+  <data name="Menu_View_SnapBounds" xml:space="preserve"><value>Snap to Bounds</value></data>
+  <data name="Ui_RecoverDrawing" xml:space="preserve"><value>Recover unsaved drawing</value></data>
+  <data name="Ui_RecoverDrawingQuestion" xml:space="preserve"><value>Vectorer found an unsaved copy from {0}. Recover it as a separate drawing?</value></data>
+  <data name="Ui_RecoverDrawingAction" xml:space="preserve"><value>Recover</value></data>
+  <data name="Status_DrawingRecovered" xml:space="preserve"><value>Recovered an unsaved drawing. Use Save As to choose a destination.</value></data>
+  <data name="Status_RecoveryFailed" xml:space="preserve"><value>Could not access the recovery copy. {0}</value></data>
 </root>
