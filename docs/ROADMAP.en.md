@@ -61,3 +61,7 @@ Overview of implemented phases and feature milestones in Vectorer.
 - [x] Recovery copies for unsaved documents and a recovery prompt after an unexpected exit
 - [x] Canvas snap guides and independent grid, vertex, and bounds switches
 - [x] Zoom, pan, and drag measurements with paths, text, and blur
+
+## Candidates for v0.3.0 and later
+
+- [ ] Measure frame time and memory use when panning and zooming documents with large embedded PNGs. If decoding dominates, evaluate a byte-limited LRU cache and verify image lifetime and disposal across document changes, undo/redo and concurrent exports.

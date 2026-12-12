@@ -34,6 +34,7 @@ Shaders, textures, blur, and other effects are rendered into transparent PNGs an
 | :--- | :--- | :--- |
 | `LayerNode` | `<g>` | `vectorer:layer="true"`, `vectorer:name="..."`, `vectorer:blend-mode="Overlay"`, `vectorer:locked="false"` |
 | `GroupNode` | `<g>` | Standard group element |
+| `EmbeddedImageNode` | `<image>` | Reads, writes and displays Base64-embedded PNGs. Accepts `href` and `xlink:href` on import. External references and JPEG images are unsupported. |
 | `RectangleShapeNode` | `<rect>` | `x`, `y`, `width`, `height`, `rx`, `ry` |
 | `EllipseShapeNode` | `<ellipse>` / `<circle>` | `cx`, `cy`, `rx`, `ry` |
 | `PolygonShapeNode` | `<polygon>` / `<polyline>` | Standard `points="x1,y1 x2,y2 ..."` plus `vectorer:poly-kind="regular\|star\|freeform"`, `vectorer:cx`, `vectorer:cy`, `vectorer:points-count`, `vectorer:outer-r`, `vectorer:inner-r`, `vectorer:start-angle` for parametric regeneration (transitions to `freeform` on vertex edits) |

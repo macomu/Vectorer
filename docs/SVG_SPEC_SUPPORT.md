@@ -34,6 +34,7 @@ Vectorer が保存する SVG のルート `<svg>` 要素には以下の名前空
 | :--- | :--- | :--- |
 | `LayerNode` | `<g>` | `vectorer:layer="true"`, `vectorer:name="..."`, `vectorer:blend-mode="Overlay"`, `vectorer:locked="false"` |
 | `GroupNode` | `<g>` | 通常のグループ要素 |
+| `EmbeddedImageNode` | `<image>` | Base64 埋め込み PNG の読み書きと再表示。読み込み時は `href` と `xlink:href` に対応。外部参照や JPEG は非対応。 |
 | `RectangleShapeNode` | `<rect>` | `x`, `y`, `width`, `height`, `rx`, `ry` |
 | `EllipseShapeNode` | `<ellipse>` / `<circle>` | `cx`, `cy`, `rx`, `ry` |
 | `PolygonShapeNode` | `<polygon>` / `<polyline>` | 標準 `points="x1,y1 x2,y2 ..."` に加え、正多角形・星形の場合は再編集用に `vectorer:poly-kind="regular\|star\|freeform"`, `vectorer:cx`, `vectorer:cy`, `vectorer:points-count`, `vectorer:outer-r`, `vectorer:inner-r`, `vectorer:start-angle` を併記（個別頂点編集時は `freeform` に移行） |
