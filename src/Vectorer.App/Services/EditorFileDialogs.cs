@@ -434,7 +434,7 @@ public sealed class EditorFileDialogs(Window owner, AppLocalization localization
     public async Task ShowAboutDialogAsync(AppMetadata metadata)
     {
         using var text = new LocalizedControlBindings(localization);
-        var dialog = CreateModalDialog(text, nameof(Strings.Ui_AboutTitle), 440, 280);
+        var dialog = CreateModalDialog(text, nameof(Strings.Ui_AboutTitle), 460, 320);
         using var inputGuard = safety is null ? null : EditorInputLanguageGuard.Attach(dialog, safety);
 
         var root = new StackPanel { Margin = new Avalonia.Thickness(20), Spacing = 12 };
@@ -484,10 +484,107 @@ public sealed class EditorFileDialogs(Window owner, AppLocalization localization
             Button.ContentProperty,
             nameof(Strings.Ui_Close));
         close.Click += (_, _) => dialog.Close();
-        root.Children.Add(close);
+        var licenses = text.Bind(new Button(), Button.ContentProperty, nameof(Strings.Ui_ThirdPartyLicenses));
+        licenses.Click += async (_, _) => await ShowLicensesAsync(dialog);
+        var actions = new DockPanel();
+        DockPanel.SetDock(licenses, Dock.Left);
+        actions.Children.Add(licenses);
+        actions.Children.Add(close);
+        root.Children.Add(actions);
 
         dialog.Content = root;
         await dialog.ShowDialog(owner);
+    }
+
+    private async Task ShowLicensesAsync(Window parent)
+    {
+        using var text = new LocalizedControlBindings(localization);
+        var dialog = CreateModalDialog(text, nameof(Strings.Ui_ThirdPartyLicenses), 860, 560);
+        dialog.CanResize = true;
+        dialog.MinWidth = 560;
+        dialog.MinHeight = 320;
+        using var guard = safety is null ? null : EditorInputLanguageGuard.Attach(dialog, safety);
+        var root = new Grid
+        {
+            Margin = new Avalonia.Thickness(16), RowSpacing = 12, ColumnSpacing = 12,
+            RowDefinitions = new("Auto,*,Auto"), ColumnDefinitions = new("2*,3*")
+        };
+        var packages = new ListBox();
+        ScrollViewer.SetHorizontalScrollBarVisibility(packages, Avalonia.Controls.Primitives.ScrollBarVisibility.Auto);
+        Grid.SetRowSpan(packages, 2);
+        root.Children.Add(packages);
+        var files = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+        Grid.SetColumn(files, 1);
+        root.Children.Add(files);
+        var body = new SelectableTextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        var scroll = new ScrollViewer { Content = body };
+        Grid.SetRow(scroll, 1);
+        Grid.SetColumn(scroll, 1);
+        root.Children.Add(scroll);
+
+        var open = text.Bind(new Button(), Button.ContentProperty, nameof(Strings.Ui_OpenLicenses));
+        var close = text.Bind(new Button { HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 88 },
+            Button.ContentProperty, nameof(Strings.Ui_Close));
+        close.Click += (_, _) => dialog.Close();
+        var actions = new DockPanel();
+        DockPanel.SetDock(open, Dock.Left);
+        actions.Children.Add(open);
+        actions.Children.Add(close);
+        Grid.SetRow(actions, 2);
+        Grid.SetColumnSpan(actions, 2);
+        root.Children.Add(actions);
+        dialog.Content = root;
+
+        var directory = Path.Combine(AppContext.BaseDirectory, "licenses");
+        open.Click += async (_, _) =>
+        {
+            try
+            {
+                var folder = await dialog.StorageProvider.TryGetFolderFromPathAsync(new Uri(directory));
+                if (folder != null && await dialog.Launcher.LaunchFileAsync(folder)) return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+            await ShowErrorAsync(localization.Ui_LicenseOpenError);
+        };
+        var catalog = await Task.Run(() => LicenseCatalog.Load(directory));
+        if (!parent.IsVisible) return;
+        open.IsEnabled = Directory.Exists(directory);
+        if (catalog.Count == 0)
+        {
+            packages.IsVisible = files.IsVisible = false;
+            Grid.SetColumn(scroll, 0);
+            Grid.SetColumnSpan(scroll, 2);
+            text.Bind(body, TextBlock.TextProperty, nameof(Strings.Ui_NoLicenses));
+        }
+        else
+        {
+            int revision = 0;
+            files.SelectionChanged += async (_, _) =>
+            {
+                int request = ++revision;
+                body.Text = "";
+                if (files.SelectedItem is not string file || packages.SelectedItem is not string package) return;
+                string contents;
+                try { contents = await File.ReadAllTextAsync(Path.Combine(directory, package, file)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    contents = localization.Ui_LicenseReadError;
+                }
+                if (request != revision) return;
+                body.Text = contents;
+                scroll.Offset = default;
+            };
+            packages.SelectionChanged += (_, _) =>
+            {
+                if (packages.SelectedItem is not string package) return;
+                files.SelectedIndex = -1;
+                files.ItemsSource = catalog[package];
+                files.SelectedIndex = 0;
+            };
+            packages.ItemsSource = catalog.Keys;
+            packages.SelectedIndex = 0;
+        }
+        await dialog.ShowDialog(parent);
     }
 
     private void AddAboutRow(Grid grid, LocalizedControlBindings text, int row, string labelKey, string value)

@@ -640,6 +640,11 @@
   <data name="Ui_AboutTitle" xml:space="preserve"><value>About Vectorer</value></data>
   <data name="Ui_AboutDescription" xml:space="preserve"><value>Lightweight, extensible SVG editor built with .NET 10, Avalonia UI, and SkiaSharp.</value></data>
   <data name="Ui_VersionLabel" xml:space="preserve"><value>Version</value></data>
+  <data name="Ui_LicenseOpenError" xml:space="preserve"><value>Could not open the licenses folder.</value></data>
+  <data name="Ui_LicenseReadError" xml:space="preserve"><value>Could not read the selected file.</value></data>
+  <data name="Ui_NoLicenses" xml:space="preserve"><value>No license files found. Extract the licenses folder alongside the application from the release archive.</value></data>
+  <data name="Ui_OpenLicenses" xml:space="preserve"><value>Open licenses folder</value></data>
+  <data name="Ui_ThirdPartyLicenses" xml:space="preserve"><value>Third-party licenses</value></data>
   <data name="Ui_LicenseLabel" xml:space="preserve"><value>License</value></data>
   <data name="Ui_RuntimeLabel" xml:space="preserve"><value>Runtime</value></data>
   <data name="Paint_None" xml:space="preserve"><value>None</value></data>

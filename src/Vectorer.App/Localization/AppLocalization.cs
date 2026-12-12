@@ -416,6 +416,11 @@ public sealed class AppLocalization : ObservableObject
     public string Ui_AboutTitle => Get(nameof(Strings.Ui_AboutTitle));
     public string Ui_AboutDescription => Get(nameof(Strings.Ui_AboutDescription));
     public string Ui_VersionLabel => Get(nameof(Strings.Ui_VersionLabel));
+    public string Ui_LicenseOpenError => Get(nameof(Strings.Ui_LicenseOpenError));
+    public string Ui_LicenseReadError => Get(nameof(Strings.Ui_LicenseReadError));
+    public string Ui_NoLicenses => Get(nameof(Strings.Ui_NoLicenses));
+    public string Ui_OpenLicenses => Get(nameof(Strings.Ui_OpenLicenses));
+    public string Ui_ThirdPartyLicenses => Get(nameof(Strings.Ui_ThirdPartyLicenses));
     public string Ui_LicenseLabel => Get(nameof(Strings.Ui_LicenseLabel));
     public string Ui_RuntimeLabel => Get(nameof(Strings.Ui_RuntimeLabel));
     public string Paint_None => Get(nameof(Strings.Paint_None));

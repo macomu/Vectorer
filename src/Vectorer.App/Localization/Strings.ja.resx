@@ -640,6 +640,11 @@
   <data name="Ui_AboutTitle" xml:space="preserve"><value>Vectorer について</value></data>
   <data name="Ui_AboutDescription" xml:space="preserve"><value>.NET 10、Avalonia UI、SkiaSharp で構築された軽量・高拡張 SVG エディタです。</value></data>
   <data name="Ui_VersionLabel" xml:space="preserve"><value>バージョン</value></data>
+  <data name="Ui_LicenseOpenError" xml:space="preserve"><value>ライセンスフォルダーを開けませんでした。</value></data>
+  <data name="Ui_LicenseReadError" xml:space="preserve"><value>選択したファイルを読み込めませんでした。</value></data>
+  <data name="Ui_NoLicenses" xml:space="preserve"><value>ライセンスファイルが見つかりません。配布アーカイブ内の licenses フォルダーをアプリと同じ場所に展開してください。</value></data>
+  <data name="Ui_OpenLicenses" xml:space="preserve"><value>ライセンスフォルダーを開く</value></data>
+  <data name="Ui_ThirdPartyLicenses" xml:space="preserve"><value>サードパーティライセンス</value></data>
   <data name="Ui_LicenseLabel" xml:space="preserve"><value>ライセンス</value></data>
   <data name="Ui_RuntimeLabel" xml:space="preserve"><value>ランタイム</value></data>
   <data name="Paint_None" xml:space="preserve"><value>なし</value></data>
