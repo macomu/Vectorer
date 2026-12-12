@@ -72,7 +72,7 @@ internal sealed class GradientGesture(MainWindowViewModel workspace)
         {
             LinearGradientFill linear => _handle == 0 ? linear with { Start = local } : linear with { End = local },
             RadialGradientFill radial => _handle == 0
-                ? radial with { Center = local, Focus = radial.Focus is { } focus ? focus + local - radial.Center : null }
+                ? radial.MoveCenter(local)
                 : radial with { Radius = MainWindowViewModel.Distance(radial.Center, local) },
             _ => before
         };

@@ -235,7 +235,7 @@ public sealed partial class PaintEditorViewModel : ObservableObject
     private void ChangeStart(Func<SKPoint, SKPoint> change) => ChangeGeometry(g => g switch
     {
         LinearGradientFill line => line with { Start = change(line.Start) },
-        RadialGradientFill radial => radial with { Center = change(radial.Center) },
+        RadialGradientFill radial => radial.MoveCenter(change(radial.Center)),
         _ => g
     });
     private float Coordinate(decimal value) => (float)(UsesObjectBoundingBox ? value / 100 : value);

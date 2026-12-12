@@ -35,7 +35,14 @@ public sealed record RadialGradientFill(
     bool UseObjectBoundingBox = true,
     SKMatrix? GradientTransform = null,
     GradientSpreadMethod SpreadMethod = GradientSpreadMethod.Pad,
-    float Opacity = 1f) : GradientFill(Stops, UseObjectBoundingBox, GradientTransform, SpreadMethod, Opacity);
+    float Opacity = 1f) : GradientFill(Stops, UseObjectBoundingBox, GradientTransform, SpreadMethod, Opacity)
+{
+    public RadialGradientFill MoveCenter(SKPoint center) => this with
+    {
+        Center = center,
+        Focus = Focus is { } focus ? focus + (center - Center) : null
+    };
+}
 
 /// <summary>A document palette entry. Applying it copies its color, without linking the style.</summary>
 public sealed record ColorPreset(SKColor Color, string? Name = null);

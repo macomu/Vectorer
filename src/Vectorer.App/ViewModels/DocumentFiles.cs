@@ -238,6 +238,7 @@ public sealed partial class MainWindowViewModel
     private void ReplaceDocument(SvgDocument document, EditorFile? file)
     {
         FinishPaintEdit();
+        ClearGradientCanvasTarget();
         CancelInteraction(); _scope.Clear(); CurrentDocument = document; _currentFile = file; _protectedSvgSource = null;
         _undoRedoService.Clear(); _savedCommand = null; _untrackedChanges = false;
         ActiveLayer = null; SyncLayersCollection(); SelectNodes([]); NotifyScope(); NotifyDocumentState();

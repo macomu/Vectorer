@@ -9,6 +9,70 @@ namespace Vectorer.App.Tests;
 public sealed class GradientAndSnappingInteractionTests
 {
     [Fact]
+    public async Task NewDocumentClearsCanvasTarget()
+    {
+        var vm = new MainWindowViewModel();
+        var shape = new RectangleShapeNode();
+        shape.Style.Fill = new RadialGradientFill([new(0, SKColors.Red), new(1, SKColors.Blue)], new(.5f, .5f), .5f);
+        vm.ActiveLayer!.Children.Add(shape);
+        vm.SelectNodes([shape]);
+        vm.FillPaintEditor.IsCanvasEditing = true;
+        Assert.True(vm.FillPaintEditor.IsCanvasEditing);
+        var previous = vm.CurrentDocument;
+        await vm.NewDocumentCommand.ExecuteAsync(null);
+        Assert.NotSame(previous, vm.CurrentDocument);
+        Assert.False(vm.FillPaintEditor.IsCanvasEditing);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CanvasTarget_OnlySurvivesDirectSwitchBetweenEditableShapes(bool stroke)
+    {
+        var vm = new MainWindowViewModel();
+        var first = new RectangleShapeNode();
+        var second = new RectangleShapeNode();
+        var solid = new RectangleShapeNode();
+        foreach (var shape in new[] { first, second, solid }) vm.ActiveLayer!.Children.Add(shape);
+        var editor = stroke ? vm.StrokePaintEditor : vm.FillPaintEditor;
+        vm.SelectNodes([first, second]);
+        editor.ModeIndex = 4;
+        vm.SelectNodes([first]);
+        editor.IsCanvasEditing = true;
+        vm.SelectNodes([second]);
+        Assert.True(editor.IsCanvasEditing);
+
+        foreach (SceneNode[] selection in new SceneNode[][] { [first, second], [solid], [] })
+        {
+            editor.IsCanvasEditing = true;
+            Assert.True(editor.IsCanvasEditing);
+            vm.SelectNodes(selection);
+            Assert.False(editor.IsCanvasEditing);
+            vm.SelectNodes([first]);
+            Assert.False(editor.IsCanvasEditing);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void InspectorMovesRadialFocusWithCenter(bool explicitFocus)
+    {
+        var vm = new MainWindowViewModel();
+        var shape = new RectangleShapeNode();
+        var original = new RadialGradientFill([new(0, SKColors.Red), new(1, SKColors.Blue)],
+            new(.5f, .5f), .5f, explicitFocus ? new SKPoint(.25f, .375f) : null);
+        shape.Style.Fill = original;
+        vm.ActiveLayer!.Children.Add(shape);
+        vm.SelectNodes([shape]);
+        vm.FillPaintEditor.StartX = 75;
+        vm.FillPaintEditor.StartY = 25;
+        var moved = Assert.IsType<RadialGradientFill>(shape.Style.Fill);
+        Assert.Equal(new SKPoint(.75f, .25f), moved.Center);
+        Assert.Equal<SKPoint?>(explicitFocus ? new SKPoint(.5f, .125f) : null, moved.Focus);
+    }
+
+    [Fact]
     public void CanvasGradientDrag_UsesLocalPaintCoordinatesAndOneUndoStep()
     {
         var vm = new MainWindowViewModel();

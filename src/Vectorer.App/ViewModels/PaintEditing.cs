@@ -61,6 +61,9 @@ public sealed partial class MainWindowViewModel
         if (styles.Length == 0) styles = [DefaultCreationStyle];
         FillPaintEditor.Synchronize(styles.Select(s => s.Fill).ToArray());
         StrokePaintEditor.Synchronize(styles.Select(s => s.Stroke is { } stroke ? stroke.Paint ?? new SolidColorFill(stroke.Color) : null).ToArray());
+        if (GradientCanvasStroke is { } editingStroke &&
+            !(editingStroke ? StrokePaintEditor : FillPaintEditor).CanEditOnCanvas)
+            ClearGradientCanvasTarget();
     }
 
     internal void EditPaint(bool stroke, Func<ShapeFill?, ShapeFill?> change, string description)
