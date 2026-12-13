@@ -82,10 +82,17 @@ public sealed class PaintEditor : UserControl
         opacity.Children.Add(Label("Paint_Opacity")); var opacityValue = Number("GradientOpacity", 0, 100); Grid.SetColumn(opacityValue, 1); opacity.Children.Add(opacityValue); gradientPanel.Children.Add(opacity);
         content.Children.Add(gradientPanel);
 
-        var paletteTitle = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        paletteTitle.Children.Add(Label("Paint_Presets"));
-        var edit = new ToggleButton { Padding = new Thickness(7, 3) }; BindText(edit, ContentControl.ContentProperty, "Paint_EditPresets"); edit.Bind(ToggleButton.IsCheckedProperty, new Binding("IsEditingPalette") { Mode = BindingMode.TwoWay }); Grid.SetColumn(edit, 1); paletteTitle.Children.Add(edit); content.Children.Add(paletteTitle);
-        content.Children.Add(new ScrollViewer { Content = _palette, Height = 63, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        // The inspector or toolbar flyout owns scrolling, including over the swatches.
+        var presets = new Expander
+        {
+            IsExpanded = true,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(2),
+            Content = _palette
+        };
+        BindText(presets, HeaderedContentControl.HeaderProperty, "Paint_Presets");
+        content.Children.Add(presets);
         Content = content;
         DataContextChanged += (_, _) => AttachViewModel();
         AttachedToVisualTree += (_, _) => AttachViewModel();
@@ -136,5 +143,9 @@ public sealed class PaintEditor : UserControl
         }
         var add = new Button { Content = "+", Width = 36, Height = 36, Margin = new Thickness(2), Command = vm.AddPresetCommand };
         BindText(add, ToolTip.TipProperty, "Paint_AddPreset"); BindText(add, AutomationProperties.NameProperty, "Paint_AddPreset"); _palette.Children.Add(add);
+        var edit = new ToggleButton { Padding = new Thickness(7, 3), Margin = new Thickness(2), Height = 36 };
+        BindText(edit, ContentControl.ContentProperty, "Paint_EditPresets");
+        edit.Bind(ToggleButton.IsCheckedProperty, new Binding("IsEditingPalette") { Mode = BindingMode.TwoWay });
+        _palette.Children.Add(edit);
     }
 }
