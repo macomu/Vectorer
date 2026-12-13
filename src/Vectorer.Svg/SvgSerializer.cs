@@ -46,10 +46,17 @@ public sealed partial class SvgSerializer : ISvgSerializer
 
     public SvgDocument LoadFromStream(Stream inputStream, out bool requiresSaveAs)
     {
+        var result = Import(inputStream);
+        requiresSaveAs = result.Diagnostics.Count != 0;
+        return result.Document;
+    }
+
+    public SvgImportResult Import(Stream inputStream)
+    {
         ArgumentNullException.ThrowIfNull(inputStream);
-        var xDoc = XDocument.Load(inputStream);
-        requiresSaveAs = HasUnsupportedContent(xDoc);
-        return ParseXDocument(xDoc);
+        var xDoc = XDocument.Load(inputStream, LoadOptions.SetLineInfo);
+        var diagnostics = GetImportDiagnostics(xDoc);
+        return new SvgImportResult(ParseXDocument(xDoc), diagnostics);
     }
 
     private static XDocument BuildXDocument(SvgDocument document)
@@ -82,6 +89,8 @@ public sealed partial class SvgSerializer : ISvgSerializer
             root.Add(SerializeNode(layer, context));
         }
         if (context.Definitions.HasElements) root.AddFirst(context.Definitions);
+        if (root.Descendants(SvgNs + "image").Any())
+            root.SetAttributeValue(XNamespace.Xmlns + "xlink", XLink.NamespaceName);
 
         return new XDocument(new XDeclaration("1.0", "utf-8", "yes"), root);
     }
@@ -98,13 +107,13 @@ public sealed partial class SvgSerializer : ISvgSerializer
             ArcShapeNode arc => SerializeArc(arc),
             PathShapeNode path => SerializePath(path),
             TextShapeNode text => SerializeText(text),
+            EmbeddedImageNode image => SerializeImage(image),
             _ => new XElement(SvgNs + "g")
         };
 
         if (!node.Transform.IsIdentity)
         {
-            var m = node.Transform;
-            element.SetAttributeValue("transform", $"matrix({FormatFloat(m.ScaleX)} {FormatFloat(m.SkewY)} {FormatFloat(m.SkewX)} {FormatFloat(m.ScaleY)} {FormatFloat(m.TransX)} {FormatFloat(m.TransY)})");
+            element.SetAttributeValue("transform", FormatMatrix(node.Transform));
         }
         element.SetAttributeValue("id", node.Id);
         element.SetAttributeValue(VectorerNs + "name", node.Name);
@@ -153,7 +162,7 @@ public sealed partial class SvgSerializer : ISvgSerializer
             }
         }
 
-        if (node is ShapeNode shapeNode)
+        if (node is ShapeNode shapeNode && node is not EmbeddedImageNode)
         {
             WriteShapeStyleAttributes(element, shapeNode.Style, context);
         }
@@ -195,14 +204,10 @@ public sealed partial class SvgSerializer : ISvgSerializer
             new XAttribute("width", FormatFloat(rect.Rect.Width)),
             new XAttribute("height", FormatFloat(rect.Rect.Height)));
 
-        if (rect.CornerRadiusX > 0f)
+        if (rect.CornerRadiusX > 0f || rect.CornerRadiusY > 0f)
         {
-            el.Add(new XAttribute("rx", FormatFloat(rect.CornerRadiusX)));
-        }
-
-        if (rect.CornerRadiusY > 0f)
-        {
-            el.Add(new XAttribute("ry", FormatFloat(rect.CornerRadiusY)));
+            el.Add(new XAttribute("rx", FormatFloat(Math.Max(0, rect.CornerRadiusX))));
+            el.Add(new XAttribute("ry", FormatFloat(Math.Max(0, rect.CornerRadiusY))));
         }
 
         return el;
@@ -293,7 +298,7 @@ public sealed partial class SvgSerializer : ISvgSerializer
                 element.SetAttributeValue("fill", Rgb(solid.Color));
                 if (solid.Color.Alpha < 255) element.SetAttributeValue("fill-opacity", FormatFloat(solid.Color.Alpha / 255f));
                 break;
-            case LinearGradientFill gradient:
+            case GradientFill gradient:
                 WriteGradientPaint(element, "fill", gradient, context);
                 break;
             case TextureFill texture:
@@ -312,7 +317,7 @@ public sealed partial class SvgSerializer : ISvgSerializer
         // Preserve editable paints even when the current width or alpha makes them invisible.
         if (style.Stroke is { } stroke)
         {
-            if (stroke.Paint is LinearGradientFill gradient)
+            if (stroke.Paint is GradientFill gradient)
                 WriteGradientPaint(element, "stroke", gradient, context);
             else
             {
@@ -345,7 +350,8 @@ public sealed partial class SvgSerializer : ISvgSerializer
 
         var doc = new SvgDocument
         {
-            Title = root.Attribute(VectorerNs + "title")?.Value ?? "Untitled",
+            Title = root.Attribute(VectorerNs + "title")?.Value ?? root.Elements().FirstOrDefault(e =>
+                HasSvgNamespace(e) && e.Name.LocalName == "title")?.Value ?? "Untitled",
             Width = width,
             Height = height,
             Opacity = ParseUnitInterval(root.Attribute("opacity")?.Value, 1f),
@@ -433,6 +439,7 @@ public sealed partial class SvgSerializer : ISvgSerializer
             "polyline" => ParsePolygon(el, isClosed: false),
             "path" => ParsePathOrArc(el),
             "text" => ParseText(el),
+            "image" => ReadEmbeddedImage(el),
             _ => null
         };
 
@@ -440,7 +447,7 @@ public sealed partial class SvgSerializer : ISvgSerializer
         {
             ApplyCommonAttributes(el, node);
             ApplyStandardEffects(el, node, context);
-            if (node is ShapeNode shapeNode)
+            if (node is ShapeNode shapeNode && node is not EmbeddedImageNode)
             {
                 ReadShapeStyleAttributes(el, shapeNode.Style, context);
             }
@@ -647,7 +654,7 @@ public sealed partial class SvgSerializer : ISvgSerializer
             if (dash.Length % 2 == 1) dash = dash.Concat(dash).ToArray();
             style.Stroke = new StrokeStyle(strokeColor, strokeWidth, cap, join,
                 ParseFloat(el.Attribute("stroke-miterlimit")?.Value, 4), dash.Length > 0 && dash.Any(n => n > 0) ? dash : null,
-                ParseFloat(el.Attribute("stroke-dashoffset")?.Value, 0), paint is LinearGradientFill ? paint : null);
+                ParseFloat(el.Attribute("stroke-dashoffset")?.Value, 0), paint is GradientFill ? paint : null);
         }
     }
 
@@ -727,15 +734,25 @@ public sealed partial class SvgSerializer : ISvgSerializer
             return id;
         }
 
-        public string AddGradient(LinearGradientFill gradient)
+        public string AddGradient(GradientFill gradient)
         {
             string id;
             do { id = $"vectorer_gradient_{++_nextId}"; } while (!_ids.Add(id));
-            var definition = new XElement(SvgNs + "linearGradient", new XAttribute("id", id),
-                new XAttribute("x1", FormatFloat(gradient.Start.X)), new XAttribute("y1", FormatFloat(gradient.Start.Y)),
-                new XAttribute("x2", FormatFloat(gradient.End.X)), new XAttribute("y2", FormatFloat(gradient.End.Y)),
-                new XAttribute("gradientUnits", gradient.UseObjectBoundingBox ? "objectBoundingBox" : "userSpaceOnUse"),
-                new XAttribute("spreadMethod", gradient.SpreadMethod.ToString().ToLowerInvariant()));
+            var definition = gradient switch
+            {
+                LinearGradientFill linear => new XElement(SvgNs + "linearGradient",
+                    new XAttribute("x1", FormatFloat(linear.Start.X)), new XAttribute("y1", FormatFloat(linear.Start.Y)),
+                    new XAttribute("x2", FormatFloat(linear.End.X)), new XAttribute("y2", FormatFloat(linear.End.Y))),
+                RadialGradientFill radial => new XElement(SvgNs + "radialGradient",
+                    new XAttribute("cx", FormatFloat(radial.Center.X)), new XAttribute("cy", FormatFloat(radial.Center.Y)),
+                    new XAttribute("r", FormatFloat(radial.Radius)),
+                    radial.Focus is { } focus ? new[] { new XAttribute("fx", FormatFloat(focus.X)), new XAttribute("fy", FormatFloat(focus.Y)) } : null,
+                    radial.FocalRadius != 0 ? new XAttribute("fr", FormatFloat(radial.FocalRadius)) : null),
+                _ => throw new ArgumentOutOfRangeException(nameof(gradient))
+            };
+            definition.SetAttributeValue("id", id);
+            definition.SetAttributeValue("gradientUnits", gradient.UseObjectBoundingBox ? "objectBoundingBox" : "userSpaceOnUse");
+            definition.SetAttributeValue("spreadMethod", gradient.SpreadMethod.ToString().ToLowerInvariant());
             if (gradient.GradientTransform is { } transform && !transform.IsIdentity)
                 definition.SetAttributeValue("gradientTransform", $"matrix({FormatFloat(transform.ScaleX)} {FormatFloat(transform.SkewY)} {FormatFloat(transform.SkewX)} {FormatFloat(transform.ScaleY)} {FormatFloat(transform.TransX)} {FormatFloat(transform.TransY)})");
             foreach (var stop in gradient.Stops)
@@ -746,7 +763,7 @@ public sealed partial class SvgSerializer : ISvgSerializer
         }
     }
 
-    private static void WriteGradientPaint(XElement element, string property, LinearGradientFill gradient, WriteContext context)
+    private static void WriteGradientPaint(XElement element, string property, GradientFill gradient, WriteContext context)
     {
         element.SetAttributeValue(property, $"url(#{context.AddGradient(gradient)})");
         if (gradient.Opacity < 1f) element.SetAttributeValue(property + "-opacity", FormatFloat(gradient.Opacity));
@@ -766,8 +783,7 @@ public sealed partial class SvgSerializer : ISvgSerializer
                 .Where(element => element.Attribute("id") is not null && ReadBlurDefinition(element) is not null)
                 .GroupBy(element => element.Attribute("id")!.Value, StringComparer.Ordinal)
                 .ToDictionary(group => group.Key, group => ReadBlurDefinition(group.First())!, StringComparer.Ordinal);
-            _gradients = root.Descendants().Where(e => e.Name.LocalName == "linearGradient"
-                    && (e.Name.Namespace == SvgNs || e.Name.Namespace == XNamespace.None)
+            _gradients = root.Descendants().Where(e => IsGradientElement(e)
                     && e.Attribute("id") is not null)
                 .GroupBy(e => e.Attribute("id")!.Value, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
@@ -776,7 +792,7 @@ public sealed partial class SvgSerializer : ISvgSerializer
         public FilterSettings? ReadBlur(string? reference) =>
             GetLocalReference(reference) is { } id ? _filters.GetValueOrDefault(id) : null;
 
-        public LinearGradientFill? ReadGradient(string id)
+        public GradientFill? ReadGradient(string id)
         {
             var chain = new List<XElement>();
             var visited = new HashSet<string>(StringComparer.Ordinal);
@@ -792,14 +808,15 @@ public sealed partial class SvgSerializer : ISvgSerializer
             if (chain.Count == 0) return null;
             string? Attribute(string name) => chain.Select(e => e.Attribute(name)?.Value).FirstOrDefault(v => v is not null);
             var boundingBox = Attribute("gradientUnits") != "userSpaceOnUse";
-            float Coordinate(string name, string fallback, bool horizontal)
+            float Coordinate(string name, float fallback, float percentageScale)
             {
-                var value = (Attribute(name) ?? fallback).Trim();
-                var number = ParseFloat(value.TrimEnd('%'), 0);
-                return value.EndsWith('%') ? number / 100f * (boundingBox ? 1f : horizontal ? _viewBox.Width : _viewBox.Height) : number;
+                if (Attribute(name)?.Trim() is not { } value) return fallback;
+                return value.EndsWith('%')
+                    ? ParseFloat(value[..^1], 0) / 100f * percentageScale
+                    : ParseFloat(value, fallback);
             }
-            var start = new SKPoint(Coordinate("x1", "0%", true), Coordinate("y1", "0%", false));
-            var end = new SKPoint(Coordinate("x2", "100%", true), Coordinate("y2", "0%", false));
+            var width = boundingBox ? 1f : _viewBox.Width;
+            var height = boundingBox ? 1f : _viewBox.Height;
             var spread = Attribute("spreadMethod") switch
             {
                 "reflect" => GradientSpreadMethod.Reflect,
@@ -820,6 +837,17 @@ public sealed partial class SvgSerializer : ISvgSerializer
                 stops.Add(new GradientStop(offset, color.WithAlpha((byte)Math.Clamp(MathF.Round(color.Alpha * alpha), 0, 255))));
                 previousOffset = offset;
             }
+            if (chain[0].Name.LocalName == "radialGradient")
+            {
+                var size = (float)Math.Sqrt(((double)width * width + (double)height * height) / 2);
+                var center = new SKPoint(Coordinate("cx", width / 2, width), Coordinate("cy", height / 2, height));
+                SKPoint? focus = Attribute("fx") is null && Attribute("fy") is null
+                    ? null : new SKPoint(Coordinate("fx", center.X, width), Coordinate("fy", center.Y, height));
+                return new RadialGradientFill(stops.ToArray(), center, Math.Max(0, Coordinate("r", size / 2, size)),
+                    focus, Math.Max(0, Coordinate("fr", 0, size)), boundingBox, transform, spread);
+            }
+            var start = new SKPoint(Coordinate("x1", 0, width), Coordinate("y1", 0, height));
+            var end = new SKPoint(Coordinate("x2", width, width), Coordinate("y2", 0, height));
             return new LinearGradientFill(stops.ToArray(), start, end, boundingBox, transform, spread);
         }
     }

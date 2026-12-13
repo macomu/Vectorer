@@ -345,7 +345,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IEditorWorks
     {
         if (IsInteracting) return;
         var selected = GetEditableEntries().Where(e => SelectedNodes.Contains(e.Node)).ToArray();
-        if (selected.Length < 2 || selected.Length != SelectedNodes.Count || selected.Any(e => e.Node is not ShapeNode)
+        if (selected.Length < 2 || selected.Length != SelectedNodes.Count || selected.Any(e => e.Node is not ShapeNode or EmbeddedImageNode)
             || selected.Select(e => e.Container).Distinct().Count() != 1)
         { SetStatus(nameof(Strings.Status_NeedShapes)); return; }
         var layer = selected[0].Container;

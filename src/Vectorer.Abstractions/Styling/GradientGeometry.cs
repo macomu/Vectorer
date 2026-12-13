@@ -5,7 +5,7 @@ namespace Vectorer.Abstractions.Styling;
 public static class GradientGeometry
 {
     /// <summary>Maps gradient coordinates into the shape's local coordinate system.</summary>
-    public static SKMatrix GetLocalMatrix(LinearGradientFill gradient, SKRect geometryBounds)
+    public static SKMatrix GetLocalMatrix(GradientFill gradient, SKRect geometryBounds)
     {
         var transform = gradient.GradientTransform ?? SKMatrix.CreateIdentity();
         if (!gradient.UseObjectBoundingBox) return transform;
@@ -16,7 +16,7 @@ public static class GradientGeometry
     }
 
     /// <summary>Preserves a gradient's appearance when an operation changes the geometry bounds.</summary>
-    public static ShapeFill ToUserSpace(ShapeFill paint, SKRect originalBounds) => paint is LinearGradientFill gradient
+    public static ShapeFill ToUserSpace(ShapeFill paint, SKRect originalBounds) => paint is GradientFill gradient
         ? gradient with { UseObjectBoundingBox = false, GradientTransform = GetLocalMatrix(gradient, originalBounds) }
         : paint;
 }

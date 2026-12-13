@@ -59,7 +59,7 @@ public interface IShaderEffectProvider
 }
 ```
 
-- The renderer uses the shader returned by the matching `IShaderEffectProvider`. v0.1.0 preserves inline SkSL from existing SVGs and renders those objects with their regular fills.
+- The renderer uses the shader returned by the matching `IShaderEffectProvider`. Vectorer preserves inline SkSL from existing SVGs and renders those objects with their regular fills.
 
 ---
 

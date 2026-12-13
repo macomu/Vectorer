@@ -56,6 +56,24 @@ public sealed class GradientRenderingTests
     }
 
     [Fact]
+    public void RadialFill_RendersEllipticalBoundsAndAnOffsetFocus()
+    {
+        var shape = new RectangleShapeNode { Rect = SKRect.Create(20, 20, 200, 100) };
+        shape.Style.Stroke = null;
+        var radial = new RadialGradientFill([new(0, SKColors.Red), new(1, SKColors.Blue)], new(.5f, .5f), .5f);
+        shape.Style.Fill = radial;
+        using var centered = Render(shape);
+        Assert.True(centered.GetPixel(120, 70).Red > 245);
+        Assert.True(centered.GetPixel(120, 22).Blue > 235);
+        Assert.InRange(Math.Abs(centered.GetPixel(170, 70).Red - centered.GetPixel(120, 95).Red), 0, 4);
+
+        shape.Style.Fill = radial with { Focus = new SKPoint(.25f, .5f) };
+        using var offset = Render(shape);
+        Assert.True(offset.GetPixel(70, 70).Red > 245);
+        Assert.True(offset.GetPixel(120, 70).Red < 200);
+    }
+
+    [Fact]
     public void Stroke_RendersGradientEvenWhenFallbackColorIsTransparent()
     {
         var shape = new RectangleShapeNode { Rect = new(20, 20, 220, 120) };

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Xml;
 using System.Xml.Linq;
 using System.Text.RegularExpressions;
 using Vectorer.Abstractions.Documents;
@@ -6,10 +7,15 @@ using Vectorer.Abstractions.Styling;
 
 namespace Vectorer.Svg;
 
+public enum SvgImportIssue { UnsupportedElement, UnsupportedAttribute, UnsupportedStyle, ProcessingInstruction }
+
+public sealed record SvgImportDiagnostic(SvgImportIssue Issue, string Element, string? Name, int Line);
+public sealed record SvgImportResult(SvgDocument Document, IReadOnlyList<SvgImportDiagnostic> Diagnostics);
+
 public sealed partial class SvgSerializer
 {
     private static readonly HashSet<string> SceneElements =
-        ["g", "rect", "ellipse", "circle", "polygon", "polyline", "path", "text"];
+        ["g", "rect", "ellipse", "circle", "polygon", "polyline", "path", "text", "image"];
 
     private static readonly HashSet<string> VectorerAttributes =
     [
@@ -26,16 +32,48 @@ public sealed partial class SvgSerializer
         InheritedProperties.Contains(name) ||
         name is "opacity" or "display" or "stop-color" or "stop-opacity" or "mix-blend-mode" or "filter";
 
-    private static bool HasUnsupportedContent(XDocument document)
-    {
-        if (document.Root is not { } root) return false;
-        if (document.Nodes().OfType<XProcessingInstruction>().Any()) return true;
+    private static bool IsGradientElement(XElement element) =>
+        HasSvgNamespace(element) && element.Name.LocalName is "linearGradient" or "radialGradient";
 
-        var elements = root.DescendantsAndSelf().ToArray();
-        var definitions = elements.Where(element => element.Attribute("id") is not null)
+    private static IReadOnlyList<SvgImportDiagnostic> GetImportDiagnostics(XDocument document)
+    {
+        if (document.Root is not { } root) return [];
+        var diagnostics = new List<SvgImportDiagnostic>();
+        foreach (var instruction in document.DescendantNodes().OfType<XProcessingInstruction>())
+            diagnostics.Add(new(SvgImportIssue.ProcessingInstruction, instruction.Target, null, Line(instruction)));
+
+        var definitions = root.DescendantsAndSelf().Where(element => element.Attribute("id") is not null)
             .ToLookup(element => element.Attribute("id")!.Value, StringComparer.Ordinal);
-        return elements.Any(element => !IsSupportedElement(element, root) ||
-            element.Attributes().Any(attribute => !IsSupportedAttribute(element, attribute, definitions)));
+        Inspect(root);
+        return diagnostics;
+
+        void Inspect(XElement element)
+        {
+            var tag = element.Name.LocalName;
+            if (!IsSupportedElement(element, root))
+            {
+                diagnostics.Add(new(SvgImportIssue.UnsupportedElement, tag, null, Line(element)));
+                return;
+            }
+            foreach (var attribute in element.Attributes())
+            {
+                if (attribute.Name == "style")
+                {
+                    foreach (var part in attribute.Value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        var colon = part.IndexOf(':');
+                        var property = colon > 0 ? part[..colon].Trim() : "style";
+                        if (colon <= 0 || !IsSupportedPresentation(tag, property, part[(colon + 1)..].Trim(), definitions))
+                            diagnostics.Add(new(SvgImportIssue.UnsupportedStyle, tag, property, Line(attribute)));
+                    }
+                }
+                else if (!IsSupportedAttribute(element, attribute, definitions))
+                    diagnostics.Add(new(SvgImportIssue.UnsupportedAttribute, tag, attribute.Name.LocalName, Line(attribute)));
+            }
+            foreach (var child in element.Elements()) Inspect(child);
+        }
+
+        static int Line(XObject node) => ((IXmlLineInfo)node).LineNumber;
     }
 
     private static bool IsSupportedElement(XElement element, XElement root)
@@ -53,10 +91,12 @@ public sealed partial class SvgSerializer
         {
             "svg" => element == root,
             "metadata" or "defs" => parent == root,
-            "linearGradient" or "filter" => parentName == "defs",
-            "stop" => parentName == "linearGradient",
+            "title" => parent == root && !element.HasElements,
+            "linearGradient" or "radialGradient" or "filter" => parentName == "defs",
+            "stop" => parent is not null && IsGradientElement(parent),
             "feGaussianBlur" => parentName == "filter" && ReadBlurDefinition(parent!) is not null,
             "tspan" => parentName == "text" && IsSupportedTextLine(element, parent!),
+            "image" => (parent == root || parentName == "g") && !element.HasElements && ReadEmbeddedImage(element) is not null,
             _ => SceneElements.Contains(name) && (parent == root || parentName == "g")
         };
     }
@@ -88,25 +128,17 @@ public sealed partial class SvgSerializer
         if (attribute.Name.Namespace != XNamespace.None &&
             attribute.Name != XName.Get("href", "http://www.w3.org/1999/xlink")) return false;
 
-        if (name == "style")
-        {
-            return attribute.Value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .All(part =>
-                {
-                    var colon = part.IndexOf(':');
-                    return colon > 0 && IsSupportedPresentation(tag, part[..colon].Trim(), part[(colon + 1)..].Trim(), definitions);
-                });
-        }
         if (IsSupportedStyleProperty(name))
             return IsSupportedPresentation(tag, name, attribute.Value, definitions);
 
         return tag switch
         {
-            "svg" => name is "width" or "height" or "viewBox" or "preserveAspectRatio" or "version",
+            "svg" => name is "width" or "height" or "viewBox" or "preserveAspectRatio" or "version"
+                || name == "overflow" && attribute.Value == "hidden",
             "color" => name is "name" or "value",
-            "linearGradient" => name is "id" or "x1" or "x2" or "y1" or "y2" or "gradientUnits" or "gradientTransform" or "spreadMethod"
-                || name == "href" && attribute.Value.StartsWith('#') &&
-                    definitions[attribute.Value[1..]].Any(definition => definition.Name.LocalName == "linearGradient"),
+            "linearGradient" or "radialGradient" => name is "id" or "gradientUnits" or "gradientTransform" or "spreadMethod"
+                || (tag == "linearGradient" ? name is "x1" or "x2" or "y1" or "y2" : name is "cx" or "cy" or "r" or "fx" or "fy" or "fr")
+                || name == "href" && attribute.Value.StartsWith('#') && definitions[attribute.Value[1..]].Any(IsGradientElement),
             "stop" => name == "offset",
             "filter" => name == "id" && ReadBlurDefinition(element) is not null,
             "feGaussianBlur" => name == "stdDeviation",
@@ -119,6 +151,7 @@ public sealed partial class SvgSerializer
                 "polygon" or "polyline" => name == "points",
                 "path" => name == "d",
                 "text" => name is "x" or "y",
+                "image" => name is "x" or "y" or "width" or "height" or "href" or "preserveAspectRatio",
                 _ => false
             }
         };
@@ -135,7 +168,7 @@ public sealed partial class SvgSerializer
                 definitions[filterId].Any(definition => ReadBlurDefinition(definition) is not null));
         if (name is "fill" or "stroke" && value.TrimStart().StartsWith("url(", StringComparison.OrdinalIgnoreCase))
             return GetLocalReference(value, allowFallback: true) is { } gradientId &&
-                definitions[gradientId].Any(definition => definition.Name.LocalName == "linearGradient");
+                definitions[gradientId].Any(IsGradientElement);
         return InheritedProperties.Contains(name) && tag != "tspan";
     }
 

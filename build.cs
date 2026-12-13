@@ -8,7 +8,6 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
-using System.Xml.Linq;
 
 string[] defaultRids = ["win-x64", "win-arm64", "osx-arm64"];
 List<string> rids = [];
@@ -147,7 +146,7 @@ foreach (var rid in rids)
 
     File.Copy(Path.Combine(repoRoot, "LICENSE"), Path.Combine(ridPublishDir, "LICENSE"), overwrite: true);
     File.Copy(Path.Combine(repoRoot, "THIRD_PARTY_NOTICES.md"), Path.Combine(ridPublishDir, "THIRD_PARTY_NOTICES.md"), overwrite: true);
-    CopyDependencyNotices(appProject, configuration, rid, ridPublishDir, Path.Combine(repoRoot, "LICENSE"));
+    CopyDependencyNotices(appProject, configuration, rid, ridPublishDir, Path.Combine(repoRoot, "licenses"));
     CopyDocIfPresent(repoRoot, ridPublishDir, "README.md");
     CopyDocIfPresent(repoRoot, ridPublishDir, "README.en.md");
 
@@ -234,7 +233,7 @@ static void CopyDocIfPresent(string repoRoot, string destinationDir, string file
     }
 }
 
-static void CopyDependencyNotices(string appProject, string configuration, string rid, string publishDir, string mitTemplatePath)
+static void CopyDependencyNotices(string appProject, string configuration, string rid, string publishDir, string licenseSource)
 {
     string objPath = Path.Combine(Path.GetDirectoryName(appProject)!, "obj");
     using var assets = JsonDocument.Parse(File.ReadAllText(Path.Combine(objPath, "project.assets.json")));
@@ -249,9 +248,6 @@ static void CopyDependencyNotices(string appProject, string configuration, strin
         .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase);
 
     string noticesRoot = Directory.CreateDirectory(Path.Combine(publishDir, "licenses")).FullName;
-    string mitTemplate = File.ReadAllText(mitTemplatePath);
-    int permissionStart = mitTemplate.IndexOf("Permission is hereby granted", StringComparison.Ordinal);
-    if (permissionStart < 0) throw new InvalidOperationException("The MIT license template is incomplete.");
     var inventory = new List<string>();
     foreach (var entry in shipped)
     {
@@ -277,22 +273,24 @@ static void CopyDependencyNotices(string appProject, string configuration, strin
         {
             if (entry.Name != "Avalonia.Fonts.Inter/11.3.0")
                 throw new InvalidOperationException("Verify the bundled Inter font version and update its notice.");
-            File.Copy(Path.Combine(Path.GetDirectoryName(mitTemplatePath)!, "licenses", "Inter-OFL.txt"),
+            File.Copy(Path.Combine(licenseSource, "Inter-OFL.txt"),
                 Path.Combine(destination, "Inter-OFL.txt"));
         }
 
         if (!packageFiles.Any(file => Path.GetFileName(file).StartsWith("license", StringComparison.OrdinalIgnoreCase)
             || Path.GetFileName(file).StartsWith("copying", StringComparison.OrdinalIgnoreCase)))
         {
-            var metadata = XDocument.Load(Directory.EnumerateFiles(packageDirectory, "*.nuspec").Single()).Root!.Elements()
-                .Single(element => element.Name.LocalName == "metadata");
-            var license = metadata.Elements().SingleOrDefault(element => element.Name.LocalName == "license");
-            var copyright = metadata.Elements().SingleOrDefault(element => element.Name.LocalName == "copyright")?.Value.Trim();
-            if (license?.Attribute("type")?.Value != "expression" || license.Value != "MIT" || string.IsNullOrWhiteSpace(copyright))
-                throw new InvalidOperationException($"No redistributable license text was found for {entry.Name}.");
-
-            string text = $"MIT License\n\n{copyright}\n\n{mitTemplate[permissionStart..]}";
-            File.WriteAllText(Path.Combine(destination, "LICENSE.txt"), text);
+            // Use reviewed upstream texts, including all copyright holders.
+            string source = entry.Name switch
+            {
+                "Tmds.DBus.Protocol/0.21.3" => "Tmds.DBus-MIT.txt",
+                "MicroCom.Runtime/0.11.0" => "MicroCom-MIT.txt",
+                "Avalonia/11.3.0" => "Avalonia-MIT.txt",
+                var name when name.StartsWith("Avalonia.", StringComparison.Ordinal)
+                    && name.EndsWith("/11.3.0", StringComparison.Ordinal) => "Avalonia-MIT.txt",
+                _ => throw new InvalidOperationException($"Verify the upstream license for {entry.Name}.")
+            };
+            File.Copy(Path.Combine(licenseSource, source), Path.Combine(destination, "LICENSE.txt"));
         }
 
         inventory.Add($"{entry.Name} → {packageName}/");

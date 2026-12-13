@@ -52,6 +52,7 @@
         </MenuItem>
         <MenuItem Header="{Binding L10n.Menu_File_Save, Mode=OneWay}" InputGesture="Ctrl+S" Command="{Binding SaveDocumentCommand}" />
         <MenuItem Header="{Binding L10n.Menu_File_SaveAs, Mode=OneWay}" InputGesture="Ctrl+Shift+S" Command="{Binding SaveDocumentAsCommand}" />
+        <MenuItem Header="{Binding L10n.Menu_File_ExportStandardSvg, Mode=OneWay}" Command="{Binding ExportStandardSvgCommand}" />
         <MenuItem Header="{Binding L10n.Menu_File_ExportPng, Mode=OneWay}" InputGesture="Ctrl+Shift+E" Command="{Binding ExportPngCommand}" />
         <Separator /><MenuItem Header="{Binding L10n.Menu_File_DocumentSettings, Mode=OneWay}" InputGesture="Ctrl+Shift+P" Command="{Binding DocumentPropertiesCommand}" />
         <MenuItem Header="{Binding L10n.Menu_File_Exit, Mode=OneWay}" InputGesture="Alt+F4" Command="{Binding ExitApplicationCommand}" />
@@ -73,7 +74,10 @@
         <MenuItem Header="{Binding L10n.Menu_View_Zoom100, Mode=OneWay}" InputGesture="Ctrl+1" Command="{Binding ResetZoomCommand}" />
         <MenuItem Header="{Binding L10n.Menu_View_FitCanvas, Mode=OneWay}" InputGesture="Ctrl+0" Command="{Binding FitCanvasCommand}" />
         <MenuItem Header="{Binding L10n.Menu_View_ToggleGrid, Mode=OneWay}" Command="{Binding ToggleGridCommand}" />
-        <MenuItem Header="{Binding L10n.Menu_View_ToggleSnap, Mode=OneWay}" Command="{Binding ToggleSnapCommand}" />
+        <MenuItem Header="{Binding L10n.Menu_View_ToggleSnap, Mode=OneWay}" ToggleType="CheckBox" IsChecked="{Binding SnapToGrid, Mode=TwoWay}" />
+        <MenuItem Header="{Binding L10n.Menu_View_SnapGrid, Mode=OneWay}" ToggleType="CheckBox" IsChecked="{Binding SnapGrid, Mode=TwoWay}" />
+        <MenuItem Header="{Binding L10n.Menu_View_SnapVertices, Mode=OneWay}" ToggleType="CheckBox" IsChecked="{Binding SnapVertices, Mode=TwoWay}" />
+        <MenuItem Header="{Binding L10n.Menu_View_SnapBounds, Mode=OneWay}" ToggleType="CheckBox" IsChecked="{Binding SnapBounds, Mode=TwoWay}" />
         <Separator />
         <MenuItem Header="{Binding L10n.Menu_View_Language, Mode=OneWay}">
           <MenuItem Header="{Binding L10n.Menu_View_Language_System, Mode=OneWay}"
@@ -202,12 +206,12 @@
               <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding ShowPolygonInputs}"><TextBlock Text="{Binding L10n.Ui_Sides, Mode=OneWay}" /><controls:SafeNumericUpDown Value="{Binding PolygonSides}" Minimum="3" Maximum="64" ShowButtonSpinner="False" MinWidth="72" Width="72" /><TextBlock Text="R" /><controls:SafeNumericUpDown Value="{Binding OuterRadius}" Minimum="0.01" Maximum="100000" ShowButtonSpinner="False" MinWidth="72" Width="72" /></StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsTextTool}"><controls:FontPicker Localization="{Binding L10n}" LanguageSafety="{Binding LanguageSafety}" Value="{Binding FontFamily, Mode=TwoWay}" Families="{Binding InstalledFontFamilies}" Width="210" /><controls:SafeNumericUpDown Value="{Binding FontSize}" Minimum="1" Maximum="1000" ShowButtonSpinner="False" MinWidth="72" Width="72" /></StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="4"><Button Content="{Binding L10n.Ui_Fill, Mode=OneWay}" ToolTip.Tip="{Binding L10n.Ui_FillColor, Mode=OneWay}">
-            <Button.Flyout><Flyout Placement="BottomEdgeAlignedLeft"><ScrollViewer MaxHeight="650" HorizontalScrollBarVisibility="Disabled"><controls:PaintEditor DataContext="{Binding FillPaintEditor}" Width="300" /></ScrollViewer></Flyout></Button.Flyout>
+            <Button.Flyout><Flyout Placement="BottomEdgeAlignedLeft"><controls:PaintScrollViewer MaxHeight="650" HorizontalScrollBarVisibility="Disabled"><controls:PaintEditor DataContext="{Binding FillPaintEditor}" Width="300" /></controls:PaintScrollViewer></Flyout></Button.Flyout>
           </Button>
           <TextBox Text="{Binding FillColorDisplay}" Width="90" Watermark="{Binding L10n.Ui_Mixed, Mode=OneWay}" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="4"><Button Content="{Binding L10n.Ui_Stroke, Mode=OneWay}" ToolTip.Tip="{Binding L10n.Ui_StrokeColor, Mode=OneWay}">
-            <Button.Flyout><Flyout Placement="BottomEdgeAlignedLeft"><ScrollViewer MaxHeight="650" HorizontalScrollBarVisibility="Disabled"><controls:PaintEditor DataContext="{Binding StrokePaintEditor}" Width="300" /></ScrollViewer></Flyout></Button.Flyout>
+            <Button.Flyout><Flyout Placement="BottomEdgeAlignedLeft"><controls:PaintScrollViewer MaxHeight="650" HorizontalScrollBarVisibility="Disabled"><controls:PaintEditor DataContext="{Binding StrokePaintEditor}" Width="300" /></controls:PaintScrollViewer></Flyout></Button.Flyout>
           </Button>
           <TextBox Text="{Binding StrokeColor}" Width="90" Watermark="{Binding L10n.Ui_Mixed, Mode=OneWay}" />
           <controls:SafeNumericUpDown Value="{Binding StrokeWidth}" AllowEmpty="True" Minimum="0" Maximum="1000" Increment="0.5" ToolTip.Tip="{Binding L10n.Ui_StrokeWidthHint, Mode=OneWay}" Width="82" MinWidth="82" ShowButtonSpinner="False" />
@@ -320,7 +324,7 @@
       <Grid RowDefinitions="3*,4,2*">
         <TabControl Grid.Row="0" Padding="4" SelectedIndex="{Binding SelectedInspectorTab}">
           <TabItem Header="{Binding L10n.Ui_FillStroke, Mode=OneWay}" FontSize="13" MinWidth="150">
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <controls:PaintScrollViewer HorizontalScrollBarVisibility="Disabled">
               <StackPanel Spacing="10" Margin="0,4,4,8">
                 <TextBlock Text="{Binding StyleTargetDisplay}" FontSize="12" Foreground="#94A3B8" FontWeight="SemiBold" />
                 <Expander Header="{Binding L10n.Ui_FillDetails, Mode=OneWay}" IsExpanded="True" HorizontalAlignment="Stretch">
@@ -445,7 +449,7 @@
                   </StackPanel>
                 </Expander>
               </StackPanel>
-            </ScrollViewer>
+            </controls:PaintScrollViewer>
           </TabItem>
           <TabItem Header="{Binding L10n.Ui_Effects, Mode=OneWay}" FontSize="13" MinWidth="150">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">

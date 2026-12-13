@@ -20,12 +20,21 @@ Browsers and other vector editors (Inkscape, Illustrator, etc.) ignore `vectorer
 
 ---
 
+## Import diagnostics and standard SVG export
+
+When Vectorer detects content it cannot reproduce, it lists the affected elements, attributes, and inline styles with their source line numbers. Save As protects the original file.
+
+**File → Export Standard SVG** writes a separate delivery file. Shapes, strokes, and standard linear and radial gradients remain vectors. Text is converted to the glyph outlines rendered in the editor. The export omits Vectorer metadata and hidden objects.
+
+Shaders, textures, blur, and other effects are rendered into transparent PNGs and embedded in standard `<image>` elements. If a blend mode needs previously drawn artwork, the export composites the background and layers through the last affected layer into one image. Standard artwork above that image remains vector. Raster content is targeted at 2× the canvas resolution, with up to 8,192 pixels on each side and 24 million pixels per image. Vectorer can display embedded PNGs when it reopens the result. Keep the normally saved SVG for further text and effect editing.
+
 ## 2. Element & Model Mapping
 
 | Vectorer Model (`SceneNode`) | SVG Element | Extension Attributes / Notes |
 | :--- | :--- | :--- |
 | `LayerNode` | `<g>` | `vectorer:layer="true"`, `vectorer:name="..."`, `vectorer:blend-mode="Overlay"`, `vectorer:locked="false"` |
 | `GroupNode` | `<g>` | Standard group element |
+| `EmbeddedImageNode` | `<image>` | Reads, writes and displays Base64-embedded PNGs. Accepts `href` and `xlink:href` on import. External references and JPEG images are unsupported. |
 | `RectangleShapeNode` | `<rect>` | `x`, `y`, `width`, `height`, `rx`, `ry` |
 | `EllipseShapeNode` | `<ellipse>` / `<circle>` | `cx`, `cy`, `rx`, `ry` |
 | `PolygonShapeNode` | `<polygon>` / `<polyline>` | Standard `points="x1,y1 x2,y2 ..."` plus `vectorer:poly-kind="regular\|star\|freeform"`, `vectorer:cx`, `vectorer:cy`, `vectorer:points-count`, `vectorer:outer-r`, `vectorer:inner-r`, `vectorer:start-angle` for parametric regeneration (transitions to `freeform` on vertex edits) |
@@ -47,7 +56,7 @@ Browsers and other vector editors (Inkscape, Illustrator, etc.) ignore `vectorer
 - Stores `vectorer:texture-kind`, `vectorer:texture-scale`, `vectorer:texture-primary-color`, and `vectorer:texture-secondary-color`, while emitting a fallback `fill` color in standard attributes.
 
 ### 3.4 Plugin Shaders
-- Persists `vectorer:shader-id` and `vectorer:shader-uniforms` in `key=value` format. Existing `vectorer:shader-sksl` source is retained, and v0.1.0 renders those shapes with their regular fills.
+- Persists `vectorer:shader-id` and `vectorer:shader-uniforms` in `key=value` format. Existing `vectorer:shader-sksl` source is retained, and Vectorer renders those shapes with their regular fills.
 
 ---
 

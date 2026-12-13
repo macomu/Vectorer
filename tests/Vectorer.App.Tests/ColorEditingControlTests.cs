@@ -13,6 +13,30 @@ namespace Vectorer.App.Tests;
 
 public sealed class ColorEditingControlTests
 {
+    [Fact]
+    public void PresetsWrapWithoutNestedScrollingAndCollapseIndependently()
+    {
+        var vm = new MainWindowViewModel();
+        static Expander Presets(PaintEditorViewModel model)
+        {
+            var editor = new PaintEditor { DataContext = model };
+            var content = Assert.IsType<StackPanel>(editor.Content);
+            Assert.Empty(content.Children.OfType<ScrollViewer>());
+            var section = Assert.Single(content.Children.OfType<Expander>());
+            Assert.True(section.IsExpanded);
+            var palette = Assert.IsType<WrapPanel>(section.Content);
+            Assert.True(double.IsNaN(palette.Height));
+            Assert.Equal(model.Palette.Count, palette.Children.OfType<StackPanel>().Count());
+            return section;
+        }
+
+        var fill = Presets(vm.FillPaintEditor);
+        var stroke = Presets(vm.StrokePaintEditor);
+        fill.IsExpanded = false;
+        Assert.True(stroke.IsExpanded);
+        Assert.False(vm.HasUnsavedChanges);
+    }
+
     [Theory]
     [InlineData(255, 0, 0, 0)]
     [InlineData(0, 255, 0, 120)]

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Vectorer.App.Services;
 using Vectorer.App.ViewModels;
@@ -17,10 +18,15 @@ public partial class MainWindow : Window
     private bool _isDraggingTreeItem;
     private readonly object _treeDragGuardToken = new();
     private EditorInputLanguageGuard? _inputLanguageGuard;
+    private readonly DispatcherTimer _recoveryTimer = new() { Interval = TimeSpan.FromSeconds(20) };
 
     public MainWindow()
     {
         InitializeComponent();
+        _recoveryTimer.Tick += async (_, _) =>
+        {
+            if (DataContext is MainWindowViewModel vm) await vm.CaptureDocumentRecoveryAsync();
+        };
         DataContextChanged += (_, _) =>
         {
             _inputLanguageGuard?.Dispose();
@@ -36,6 +42,7 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            _recoveryTimer.Stop();
             _inputLanguageGuard?.Dispose();
             _inputLanguageGuard = null;
             if (DataContext is MainWindowViewModel vm)
@@ -78,6 +85,8 @@ public partial class MainWindow : Window
             {
                 if (await vm.CanCloseAsync())
                 {
+                    _recoveryTimer.Stop();
+                    await vm.ClearDocumentRecoveryAsync();
                     vm.LanguageCoordinator.BeginShutdown();
                     await vm.SaveUserSettingsAsync(EditorLayout.ColumnDefinitions[2].ActualWidth);
                     _allowClose = true; Close();
@@ -95,6 +104,8 @@ public partial class MainWindow : Window
             {
                 EditorLayout.ColumnDefinitions[2].Width = new GridLength(vm.InspectorWidth);
                 await vm.LoadInstalledFontsAsync(new InstalledFontCatalog());
+                await vm.InitializeDocumentRecoveryAsync();
+                _recoveryTimer.Start();
             }
             finally { vm.IsBusy = false; }
         };

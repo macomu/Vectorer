@@ -59,7 +59,7 @@ public interface IShaderEffectProvider
 }
 ```
 
-- レンダリングエンジンは対応する `IShaderEffectProvider` が返すシェーダーを適用します。v0.1.0では既存SVG内のインラインSkSLを保持し、通常の塗りで描画します。
+- レンダリングエンジンは対応する `IShaderEffectProvider` が返すシェーダーを適用します。既存 SVG 内のインライン SkSL は保持し、対象の図形を通常の塗りで描画します。
 
 ---
 

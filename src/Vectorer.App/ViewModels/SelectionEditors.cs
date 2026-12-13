@@ -99,20 +99,20 @@ public sealed partial class MainWindowViewModel
             {
                 null => "なし",
                 SolidColorFill => "単色",
-                LinearGradientFill => "グラデーション",
+                GradientFill => "グラデーション",
                 TextureFill => "テクスチャ",
                 _ => "なし"
             }).Distinct().ToArray();
             FillKind = fillKinds.Length == 1 ? fillKinds[0] : null;
 
-            var fills = styles.Select(s => s.Fill is SolidColorFill solid ? solid.Color.ToString() : s.Fill is null ? "none" : s.Fill is LinearGradientFill ? "gradient" : "texture").Distinct().ToArray();
+            var fills = styles.Select(s => s.Fill is SolidColorFill solid ? solid.Color.ToString() : s.Fill is null ? "none" : s.Fill is GradientFill ? "gradient" : "texture").Distinct().ToArray();
             FillColor = fills.Length == 1 ? fills[0] : "";
 
             var fillOpacities = styles.Where(s => s.Fill is not null).Select(s => s.Fill switch
             {
                 SolidColorFill solid => Math.Round(solid.Color.Alpha / 255m * 100m, 1),
                 TextureFill tex => Math.Round(tex.PrimaryColor.Alpha / 255m * 100m, 1),
-                LinearGradientFill gradient => Math.Round((decimal)gradient.Opacity * 100m, 1),
+                GradientFill gradient => Math.Round((decimal)gradient.Opacity * 100m, 1),
                 _ => 100m
             }).Distinct().ToArray();
             FillOpacity = styles.All(s => s.Fill is null) ? 0m
@@ -134,7 +134,7 @@ public sealed partial class MainWindowViewModel
                 TextureAngle = allTexture && angles.Length == 1 ? angles[0] : null;
             }
 
-            var strokes = styles.Select(s => s.Stroke is { } stroke ? stroke.Paint is LinearGradientFill ? "gradient" : stroke.Color.ToString() : "none").Distinct().ToArray();
+            var strokes = styles.Select(s => s.Stroke is { } stroke ? stroke.Paint is GradientFill ? "gradient" : stroke.Color.ToString() : "none").Distinct().ToArray();
             StrokeColor = strokes.Length == 1 ? strokes[0] : "";
             var widths = styles.Select(s => (decimal)(s.Stroke?.Width ?? 0)).Distinct().ToArray();
             StrokeWidth = widths.Length == 1 ? widths[0] : null;
@@ -142,7 +142,7 @@ public sealed partial class MainWindowViewModel
             StrokeDash = dashes.Length == 1 ? dashes[0] : null;
 
             var allHaveStroke = styles.All(s => s.Stroke is not null);
-            var strokeOpacities = styles.Where(s => s.Stroke is not null).Select(s => s.Stroke!.Paint is LinearGradientFill gradient ? Math.Round((decimal)gradient.Opacity * 100m, 1) : Math.Round(s.Stroke.Color.Alpha / 255m * 100m, 1)).Distinct().ToArray();
+            var strokeOpacities = styles.Where(s => s.Stroke is not null).Select(s => s.Stroke!.Paint is GradientFill gradient ? Math.Round((decimal)gradient.Opacity * 100m, 1) : Math.Round(s.Stroke.Color.Alpha / 255m * 100m, 1)).Distinct().ToArray();
             StrokeOpacity = styles.All(s => s.Stroke is null) ? 0m
                 : allHaveStroke && strokeOpacities.Length == 1 ? strokeOpacities[0] : null;
 
@@ -280,7 +280,7 @@ public sealed partial class MainWindowViewModel
             case "グラデーション":
                 EditStyle(s =>
                 {
-                    if (s.Fill is LinearGradientFill) return;
+                    if (s.Fill is GradientFill) return;
                     var color = s.Fill is SolidColorFill solid ? solid.Color : s.Fill is TextureFill texture ? texture.PrimaryColor : SKColors.Black;
                     s.Fill = new LinearGradientFill(new[] { new GradientStop(0, color), new GradientStop(1, color.WithAlpha(0)) }, new SKPoint(0, 0), new SKPoint(1, 0));
                 }, "Fill kind: gradient");
@@ -307,7 +307,7 @@ public sealed partial class MainWindowViewModel
             {
                 SolidColorFill solid => new SolidColorFill(solid.Color.WithAlpha(alpha)),
                 TextureFill tex => tex with { PrimaryColor = tex.PrimaryColor.WithAlpha(alpha) },
-                LinearGradientFill gradient => gradient with { Opacity = (float)(value.Value / 100) },
+                GradientFill gradient => gradient with { Opacity = (float)(value.Value / 100) },
                 _ => new SolidColorFill(fallback.WithAlpha(alpha))
             };
         }, "Fill opacity");
@@ -366,7 +366,7 @@ public sealed partial class MainWindowViewModel
         EditStyle(s =>
         {
             var st = EnsureStroke(s.Stroke);
-            s.Stroke = st.Paint is LinearGradientFill gradient
+            s.Stroke = st.Paint is GradientFill gradient
                 ? st with { Paint = gradient with { Opacity = (float)(value.Value / 100) } }
                 : st with { Color = st.Color.WithAlpha(alpha) };
         }, "Stroke opacity");

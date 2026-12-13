@@ -20,12 +20,21 @@ Vectorer が保存する SVG のルート `<svg>` 要素には以下の名前空
 
 ---
 
+## 取り込み診断と標準 SVG 書き出し
+
+開いた SVG で再現できない要素、属性、インラインスタイルを検出すると、行番号と項目を表示します。そのファイルへの上書きは別名保存で保護されます。
+
+**ファイル → 標準 SVG として書き出す**では、通常の保存とは別に納品用の SVG を生成します。図形、線、標準の線形・放射状グラデーションはベクターとして出力し、テキストは編集中に描画している字形をパスに変換します。Vectorer のメタデータと非表示要素は出力に含めません。
+
+シェーダー、テクスチャ、ぼかしなどの描画結果は透明 PNG として対象範囲に焼き込み、標準の `<image>` に埋め込みます。合成モードがある場合、その描画に必要な背面から最後の対象レイヤーまでをひとつの画像に合成します。その上の標準図形はベクターとして残ります。画像は原則キャンバスの 2 倍相当で描画し、1 画像あたり最大辺 8,192 ピクセル、最大 2,400 万ピクセルに収めます。埋め込んだ PNG は Vectorer でも再表示できます。引き続き文字や効果を編集する場合は、通常保存した SVG を使用します。
+
 ## 2. 要素とモデルのマッピング
 
 | Vectorer モデル (`SceneNode`) | SVG 要素 | Vectorer 拡張属性 / 備考 |
 | :--- | :--- | :--- |
 | `LayerNode` | `<g>` | `vectorer:layer="true"`, `vectorer:name="..."`, `vectorer:blend-mode="Overlay"`, `vectorer:locked="false"` |
 | `GroupNode` | `<g>` | 通常のグループ要素 |
+| `EmbeddedImageNode` | `<image>` | Base64 埋め込み PNG の読み書きと再表示。読み込み時は `href` と `xlink:href` に対応。外部参照や JPEG は非対応。 |
 | `RectangleShapeNode` | `<rect>` | `x`, `y`, `width`, `height`, `rx`, `ry` |
 | `EllipseShapeNode` | `<ellipse>` / `<circle>` | `cx`, `cy`, `rx`, `ry` |
 | `PolygonShapeNode` | `<polygon>` / `<polyline>` | 標準 `points="x1,y1 x2,y2 ..."` に加え、正多角形・星形の場合は再編集用に `vectorer:poly-kind="regular\|star\|freeform"`, `vectorer:cx`, `vectorer:cy`, `vectorer:points-count`, `vectorer:outer-r`, `vectorer:inner-r`, `vectorer:start-angle` を併記（個別頂点編集時は `freeform` に移行） |

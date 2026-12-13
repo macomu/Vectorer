@@ -23,7 +23,7 @@ public sealed class PaintEditor : UserControl
         var mode = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
         var none = Choice("Paint_None"); var solid = Choice("Paint_Solid"); var gradient = Choice("Paint_LinearGradient"); var texture = Choice("Paint_Texture");
         texture.Bind(IsVisibleProperty, new Binding("DataContext.SupportsTexture") { Source = this });
-        mode.ItemsSource = new[] { none, solid, gradient, texture };
+        mode.ItemsSource = new[] { none, solid, gradient, texture, Choice("Paint_RadialGradient") };
         mode.Bind(SelectingItemsControl.SelectedIndexProperty, new Binding("ModeIndex") { Mode = BindingMode.TwoWay });
         BindText(mode, ToolTip.TipProperty, "Paint_Type");
         content.Children.Add(mode);
@@ -48,25 +48,51 @@ public sealed class PaintEditor : UserControl
         Grid.SetColumn(xLabel, 1); Grid.SetColumn(yLabel, 2); coordinates.Children.Add(xLabel); coordinates.Children.Add(yLabel);
         for (var row = 1; row <= 2; row++)
         {
-            var label = Label(row == 1 ? "Paint_Start" : "Paint_End"); Grid.SetRow(label, row); coordinates.Children.Add(label);
+            var label = Label(row == 1 ? "Paint_Start" : "Paint_End");
+            label.Bind(IsVisibleProperty, new Binding("IsLinear"));
+            Grid.SetRow(label, row); coordinates.Children.Add(label);
+            if (row == 1)
+            {
+                var center = Label("Paint_Center");
+                center.Bind(IsVisibleProperty, new Binding("IsRadial"));
+                Grid.SetRow(center, row); coordinates.Children.Add(center);
+            }
             for (var col = 1; col <= 2; col++)
             {
                 var field = Number((row == 1 ? "Start" : "End") + (col == 1 ? "X" : "Y"), -1000000, 1000000);
-                AutomationProperties.SetName(field, (row == 1 ? "Start" : "End") + (col == 1 ? " X" : " Y"));
+                if (row == 2) field.Bind(IsVisibleProperty, new Binding("IsLinear"));
+                AutomationProperties.SetName(field, (row == 1 ? "Start / center" : "End") + (col == 1 ? " X" : " Y"));
                 Grid.SetRow(field, row); Grid.SetColumn(field, col); coordinates.Children.Add(field);
             }
         }
         gradientPanel.Children.Add(coordinates);
+        var radius = new Grid { ColumnDefinitions = new ColumnDefinitions("*,92"), ColumnSpacing = 4 };
+        radius.Bind(IsVisibleProperty, new Binding("IsRadial"));
+        radius.Children.Add(Label("Paint_Radius"));
+        var radiusValue = Number("Radius", 0, 1000000);
+        Grid.SetColumn(radiusValue, 1); radius.Children.Add(radiusValue); gradientPanel.Children.Add(radius);
+        var onCanvas = new ToggleButton();
+        BindText(onCanvas, ContentControl.ContentProperty, "Paint_EditOnCanvas");
+        onCanvas.Bind(ToggleButton.IsCheckedProperty, new Binding("IsCanvasEditing") { Mode = BindingMode.TwoWay });
+        onCanvas.Bind(IsEnabledProperty, new Binding("CanEditOnCanvas"));
+        gradientPanel.Children.Add(onCanvas);
         var relativeUnits = Label("Paint_ObjectCoordinates"); relativeUnits.Bind(IsVisibleProperty, new Binding("UsesObjectBoundingBox")); gradientPanel.Children.Add(relativeUnits);
         var documentUnits = Label("Paint_UserCoordinates"); documentUnits.Bind(IsVisibleProperty, new Binding("UsesObjectBoundingBox") { Converter = BoolConverters.Not }); gradientPanel.Children.Add(documentUnits);
         var opacity = new Grid { ColumnDefinitions = new ColumnDefinitions("*,92"), ColumnSpacing = 4 };
         opacity.Children.Add(Label("Paint_Opacity")); var opacityValue = Number("GradientOpacity", 0, 100); Grid.SetColumn(opacityValue, 1); opacity.Children.Add(opacityValue); gradientPanel.Children.Add(opacity);
         content.Children.Add(gradientPanel);
 
-        var paletteTitle = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        paletteTitle.Children.Add(Label("Paint_Presets"));
-        var edit = new ToggleButton { Padding = new Thickness(7, 3) }; BindText(edit, ContentControl.ContentProperty, "Paint_EditPresets"); edit.Bind(ToggleButton.IsCheckedProperty, new Binding("IsEditingPalette") { Mode = BindingMode.TwoWay }); Grid.SetColumn(edit, 1); paletteTitle.Children.Add(edit); content.Children.Add(paletteTitle);
-        content.Children.Add(new ScrollViewer { Content = _palette, Height = 63, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        // The inspector or toolbar flyout owns scrolling, including over the swatches.
+        var presets = new Expander
+        {
+            IsExpanded = true,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(2),
+            Content = _palette
+        };
+        BindText(presets, HeaderedContentControl.HeaderProperty, "Paint_Presets");
+        content.Children.Add(presets);
         Content = content;
         DataContextChanged += (_, _) => AttachViewModel();
         AttachedToVisualTree += (_, _) => AttachViewModel();
@@ -117,5 +143,9 @@ public sealed class PaintEditor : UserControl
         }
         var add = new Button { Content = "+", Width = 36, Height = 36, Margin = new Thickness(2), Command = vm.AddPresetCommand };
         BindText(add, ToolTip.TipProperty, "Paint_AddPreset"); BindText(add, AutomationProperties.NameProperty, "Paint_AddPreset"); _palette.Children.Add(add);
+        var edit = new ToggleButton { Padding = new Thickness(7, 3), Margin = new Thickness(2), Height = 36 };
+        BindText(edit, ContentControl.ContentProperty, "Paint_EditPresets");
+        edit.Bind(ToggleButton.IsCheckedProperty, new Binding("IsEditingPalette") { Mode = BindingMode.TwoWay });
+        _palette.Children.Add(edit);
     }
 }

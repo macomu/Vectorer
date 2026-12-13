@@ -9,6 +9,7 @@ public static class ShapePathConverter
     /// <summary>Converts local geometry, retaining the transform and presentation properties.</summary>
     public static PathShapeNode? Convert(ShapeNode source, bool strokeOnly = false)
     {
+        if (source is EmbeddedImageNode) return null;
         using var path = source.BuildLocalPath();
         using var outline = new SKPath();
         var style = source.Style.Clone();

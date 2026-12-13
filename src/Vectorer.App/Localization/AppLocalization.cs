@@ -124,6 +124,14 @@ public sealed class AppLocalization : ObservableObject
     public string Menu_File_Recent_Clear => Get(nameof(Strings.Menu_File_Recent_Clear));
     public string Menu_File_Save => Get(nameof(Strings.Menu_File_Save));
     public string Menu_File_SaveAs => Get(nameof(Strings.Menu_File_SaveAs));
+    public string Paint_RadialGradient => Get(nameof(Strings.Paint_RadialGradient));
+    public string Paint_Center => Get(nameof(Strings.Paint_Center));
+    public string Paint_Radius => Get(nameof(Strings.Paint_Radius));
+    public string Paint_EditOnCanvas => Get(nameof(Strings.Paint_EditOnCanvas));
+    public string Menu_File_ExportStandardSvg => Get(nameof(Strings.Menu_File_ExportStandardSvg));
+    public string Menu_View_SnapGrid => Get(nameof(Strings.Menu_View_SnapGrid));
+    public string Menu_View_SnapVertices => Get(nameof(Strings.Menu_View_SnapVertices));
+    public string Menu_View_SnapBounds => Get(nameof(Strings.Menu_View_SnapBounds));
     public string Menu_File_ExportPng => Get(nameof(Strings.Menu_File_ExportPng));
     public string Menu_File_DocumentSettings => Get(nameof(Strings.Menu_File_DocumentSettings));
     public string Menu_File_Exit => Get(nameof(Strings.Menu_File_Exit));
@@ -408,6 +416,11 @@ public sealed class AppLocalization : ObservableObject
     public string Ui_AboutTitle => Get(nameof(Strings.Ui_AboutTitle));
     public string Ui_AboutDescription => Get(nameof(Strings.Ui_AboutDescription));
     public string Ui_VersionLabel => Get(nameof(Strings.Ui_VersionLabel));
+    public string Ui_LicenseOpenError => Get(nameof(Strings.Ui_LicenseOpenError));
+    public string Ui_LicenseReadError => Get(nameof(Strings.Ui_LicenseReadError));
+    public string Ui_NoLicenses => Get(nameof(Strings.Ui_NoLicenses));
+    public string Ui_OpenLicenses => Get(nameof(Strings.Ui_OpenLicenses));
+    public string Ui_ThirdPartyLicenses => Get(nameof(Strings.Ui_ThirdPartyLicenses));
     public string Ui_LicenseLabel => Get(nameof(Strings.Ui_LicenseLabel));
     public string Ui_RuntimeLabel => Get(nameof(Strings.Ui_RuntimeLabel));
     public string Paint_None => Get(nameof(Strings.Paint_None));

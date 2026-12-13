@@ -64,6 +64,34 @@ public sealed class RenderingAndPngExportTests
         Assert.Equal(SKColors.Blue, bitmap.GetPixel(10, 10));
     }
     [Fact]
+    public void ViewportCulling_PreservesExtendedStrokeAndBlurAndRefreshesEditedBounds()
+    {
+        using var bitmap = new SKBitmap(40, 40);
+        using var canvas = new SKCanvas(bitmap);
+        var renderer = new SkiaDocumentRenderer();
+        var path = new PathShapeNode("M -3,1 V 17")
+        {
+            Style = new ShapeStyle { Fill = null, Stroke = new StrokeStyle(SKColors.Red, 10) }
+        };
+        renderer.RenderNode(path, canvas);
+        Assert.Equal(SKColors.Red, bitmap.GetPixel(0, 8));
+
+        canvas.Clear(SKColors.Transparent);
+        path.SvgPathData = "M -8,10 H -1 V 26 H -8 Z";
+        path.Style = new ShapeStyle { Fill = new SolidColorFill(SKColors.Blue), Stroke = null };
+        path.Filter = new FilterSettings(4, 2);
+        renderer.RenderNode(path, canvas);
+        Assert.True(bitmap.GetPixel(1, 18).Alpha > 0);
+        Assert.Equal(0, bitmap.GetPixel(22, 18).Alpha);
+
+        canvas.Clear(SKColors.Transparent);
+        path.SvgPathData = "M 21,10 H 32 V 26 H 21 Z";
+        path.Filter = null;
+        renderer.RenderNode(path, canvas);
+        Assert.Equal(SKColors.Blue, bitmap.GetPixel(22, 18));
+    }
+
+    [Fact]
     public void RenderDocument_AppliesNonZeroViewBoxAndRestoresCanvasMatrix()
     {
         var document = SvgDocument.CreateDefault(100, 100); document.ViewBox = new SKRect(10, 20, 60, 70);

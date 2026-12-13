@@ -59,6 +59,14 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private double _zoom = 1;
     [ObservableProperty] private bool _showGrid;
     [ObservableProperty] private bool _snapToGrid;
+    [ObservableProperty] private bool _snapGrid = true;
+    [ObservableProperty] private bool _snapVertices = true;
+    [ObservableProperty] private bool _snapBounds = true;
+
+    partial void OnSnapToGridChanged(bool value) => ClearSnapGuide();
+    partial void OnSnapGridChanged(bool value) => ClearSnapGuide();
+    partial void OnSnapVerticesChanged(bool value) => ClearSnapGuide();
+    partial void OnSnapBoundsChanged(bool value) => ClearSnapGuide();
     [ObservableProperty] private decimal _cornerRadius;
     [ObservableProperty] private decimal _polygonSides = 5;
     [ObservableProperty] private decimal _innerRatio = 0.45m;
@@ -115,6 +123,8 @@ public sealed partial class MainWindowViewModel
     partial void OnActiveToolItemChanged(ToolItem? value)
     {
         _canvasTool?.Cancel();
+        ClearSnapGuide();
+        if (ActiveTool != DrawingTool.Select) ClearGradientCanvasTarget();
         _canvasTool = ActiveTool switch
         {
             DrawingTool.Select => new SelectionTool(this),
@@ -146,6 +156,7 @@ public sealed partial class MainWindowViewModel
 
     public void BeginInteraction(SKPoint point, bool shift, bool forceNew = false)
     {
+        ClearSnapGuide();
         if (CanvasTool is ShapeDrawingTool shapes) shapes.Begin(point, shift, forceNew);
         else CanvasTool.Begin(point, shift);
         SyncGestureSafety();
@@ -159,11 +170,13 @@ public sealed partial class MainWindowViewModel
     public void EndInteraction()
     {
         CanvasTool.End();
+        ClearSnapGuide();
         SyncGestureSafety();
     }
     public void CancelInteraction()
     {
         CanvasTool.Cancel();
+        ClearSnapGuide();
         SyncGestureSafety();
     }
 
